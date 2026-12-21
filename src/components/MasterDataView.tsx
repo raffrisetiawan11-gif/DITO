@@ -337,11 +337,13 @@ export function MasterDataView({
         googleEmail: cleanEmail,
         isActive: form.isActive,
       });
-      setTeachers((prev) =>
-        editing
+      setTeachers((prev) => {
+        const exists = prev.some((t) => t.id === saved.id);
+        const next = exists
           ? prev.map((t) => (t.id === saved.id ? saved : t))
-          : [...prev, saved].sort((a, b) => a.fullName.localeCompare(b.fullName, 'id')),
-      );
+          : [...prev, saved];
+        return next.sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
+      });
       if (activeTeacher && activeTeacher.id === saved.id && saved.isActive) {
         onActiveTeacherUpdated(saved);
       }
