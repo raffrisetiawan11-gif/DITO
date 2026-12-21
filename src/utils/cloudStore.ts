@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -116,6 +117,36 @@ export interface CloudAdminAuthRecord {
   updatedByEmail?: string;
 }
 
+export function subscribeCloudAdminAuth(
+  onData: (record: CloudAdminAuthRecord) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const ref = doc(db, 'settings', 'adminAuth');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData({ configured: false });
+        return;
+      }
+      const data = snap.data() as {
+        passcodeHash?: string;
+        passcodeSalt?: string;
+        updatedByEmail?: string;
+      };
+      onData({
+        configured: Boolean(data.passcodeHash && data.passcodeSalt),
+        passcodeHash: data.passcodeHash,
+        passcodeSalt: data.passcodeSalt,
+        updatedByEmail: data.updatedByEmail,
+      });
+    },
+    (err) => {
+      if (onError) onError(err);
+    },
+  );
+}
+
 export async function fetchCloudAdminAuth(): Promise<CloudAdminAuthRecord> {
   const path = 'settings/adminAuth';
   try {
@@ -191,6 +222,25 @@ function mapDocToTeacher(id: string, data: Record<string, unknown>): TeacherAcco
           ? updatedTs
           : undefined,
   };
+}
+
+export function subscribeCloudTeachersAdmin(
+  onData: (teachers: TeacherAccount[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const q = query(collection(db, 'teachers'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToTeacher(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
+      onData(list);
+    },
+    (err) => {
+      if (onError) onError(err);
+    },
+  );
 }
 
 export async function fetchCloudTeachersAdmin(): Promise<TeacherAccount[]> {
@@ -319,40 +369,51 @@ export async function findLinkedTeacherForUser(
 }
 
 // ---- Per-Account Workspace (/workspaces/{workspaceId} + /documents/{docId}) ----
+function mapDocToSavedDocument(id: string, raw: Record<string, unknown>): SavedDocument {
+  const createdTs = raw.createdAt as { toDate?: () => Date } | string | undefined;
+  const updatedTs = raw.updatedAt as { toDate?: () => Date } | string | undefined;
+  return {
+    id: String(raw.id || id),
+    category: raw.category,
+    title: String(raw.title || ''),
+    subtitle: String(raw.subtitle || ''),
+    kelas: String(raw.kelas || ''),
+    data: raw.data,
+    createdAt:
+      createdTs && typeof createdTs === 'object' && typeof createdTs.toDate === 'function'
+        ? createdTs.toDate().toISOString()
+        : typeof createdTs === 'string'
+          ? createdTs
+          : new Date().toISOString(),
+    updatedAt:
+      updatedTs && typeof updatedTs === 'object' && typeof updatedTs.toDate === 'function'
+        ? updatedTs.toDate().toISOString()
+        : typeof updatedTs === 'string'
+          ? updatedTs
+          : new Date().toISOString(),
+  } as SavedDocument;
+}
+
+function buildDocsQuery(workspaceId: string, ownerUid?: string, isAdmin?: boolean) {
+  const docsCol = collection(db, `workspaces/${workspaceId}/documents`);
+  // Non-admin teachers must filter by ownerUid to satisfy Firestore list security rules
+  if (!isAdmin && ownerUid) {
+    return query(docsCol, where('ownerUid', '==', ownerUid), limit(200));
+  }
+  return query(docsCol, limit(200));
+}
+
 export async function fetchCloudWorkspace(
   workspaceId: string,
+  ownerUid?: string,
+  isAdmin = false,
 ): Promise<TeacherWorkspacePayload | null> {
   const corePath = `workspaces/${workspaceId}`;
-  const docsPath = `workspaces/${workspaceId}/documents`;
   try {
     const coreSnap = await getDoc(doc(db, 'workspaces', workspaceId));
-    const docsSnap = await getDocs(query(collection(db, docsPath), limit(200)));
+    const docsSnap = await getDocs(buildDocsQuery(workspaceId, ownerUid, isAdmin));
     const documents = docsSnap.docs
-      .map((d) => {
-        const raw = d.data() as Record<string, unknown>;
-        const createdTs = raw.createdAt as { toDate?: () => Date } | string | undefined;
-        const updatedTs = raw.updatedAt as { toDate?: () => Date } | string | undefined;
-        return {
-          id: String(raw.id || d.id),
-          category: raw.category,
-          title: String(raw.title || ''),
-          subtitle: String(raw.subtitle || ''),
-          kelas: String(raw.kelas || ''),
-          data: raw.data,
-          createdAt:
-            createdTs && typeof createdTs === 'object' && typeof createdTs.toDate === 'function'
-              ? createdTs.toDate().toISOString()
-              : typeof createdTs === 'string'
-                ? createdTs
-                : new Date().toISOString(),
-          updatedAt:
-            updatedTs && typeof updatedTs === 'object' && typeof updatedTs.toDate === 'function'
-              ? updatedTs.toDate().toISOString()
-              : typeof updatedTs === 'string'
-                ? updatedTs
-                : new Date().toISOString(),
-        } as SavedDocument;
-      })
+      .map((d) => mapDocToSavedDocument(d.id, d.data() as Record<string, unknown>))
       .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 
     if (!coreSnap.exists() && documents.length === 0) {
@@ -377,6 +438,64 @@ export async function fetchCloudWorkspace(
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, corePath);
   }
+}
+
+export function subscribeCloudWorkspaceCore(
+  workspaceId: string,
+  onData: (core: Omit<TeacherWorkspacePayload, 'documents'> | null) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const ref = doc(db, 'workspaces', workspaceId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const core = (snap.data() || {}) as Record<string, unknown>;
+      const updatedTs = core.updatedAt as { toDate?: () => Date } | string | undefined;
+      onData({
+        profile: (core.profile as Record<string, unknown>) || {},
+        coverConfig: (core.coverConfig as Record<string, unknown>) || {},
+        analysisDataset: (core.analysisDataset as Record<string, unknown>) || {},
+        rubricRecords: Array.isArray(core.rubricRecords) ? core.rubricRecords : [],
+        updatedAt:
+          updatedTs && typeof updatedTs === 'object' && typeof updatedTs.toDate === 'function'
+            ? updatedTs.toDate().toISOString()
+            : typeof updatedTs === 'string'
+              ? updatedTs
+              : undefined,
+      });
+    },
+    (err) => {
+      if (onError) onError(err);
+    },
+  );
+}
+
+export function subscribeCloudDocuments(
+  workspaceId: string,
+  ownerUid: string,
+  isAdmin: boolean,
+  onData: (docs: SavedDocument[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const q = buildDocsQuery(workspaceId, ownerUid, isAdmin);
+  return onSnapshot(
+    q,
+    (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      const docs = snap.docs
+        .map((d) => mapDocToSavedDocument(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      onData(docs);
+    },
+    (err) => {
+      if (onError) onError(err);
+    },
+  );
 }
 
 export async function saveCloudWorkspaceCore(

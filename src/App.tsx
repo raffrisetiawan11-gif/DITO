@@ -41,11 +41,19 @@ import {
   type TeacherWorkspacePayload,
 } from './utils/authApi';
 import { dispatchForceSave } from './utils/useAutoSave';
-import { signOutFirebase } from './lib/firebase';
+import {
+  checkIsFirebaseAdmin,
+  formatFriendlyFirestoreError,
+  signOutFirebase,
+  subscribeToAuthState,
+} from './lib/firebase';
 import {
   deleteCloudDocument,
   fetchCloudWorkspace,
+  findLinkedTeacherForUser,
   saveCloudWorkspaceCore,
+  subscribeCloudDocuments,
+  subscribeCloudWorkspaceCore,
   upsertCloudDocument,
 } from './utils/cloudStore';
 
@@ -114,11 +122,15 @@ export default function App() {
 
   const [activeDoc, setActiveDoc] = useState<SavedDocument | null>(null);
   const [toast, setToast] = useState<string>('');
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'local'>('idle');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'local' | 'error'>('idle');
+  const [saveError, setSaveError] = useState<string>('');
   const [lastSavedTime, setLastSavedTime] = useState<string>('');
+  const [restoringSession, setRestoringSession] = useState(true);
 
   const loadSeqRef = useRef(0);
   const saveTimerRef = useRef<number | null>(null);
+  const isSavingRef = useRef(false);
+  const authRestoredRef = useRef(false);
   const latestWorkspaceRef = useRef<TeacherWorkspacePayload | null>(null);
   const lastSavedSnapshotRef = useRef<string>('');
   const toastTimerRef = useRef<number | null>(null);
@@ -164,11 +176,11 @@ export default function App() {
     ): Promise<boolean> => {
       const serialized = JSON.stringify(payload);
       saveJson(getTeacherCacheKey(teacherId), payload);
-      lastSavedSnapshotRef.current = serialized;
       const targetCloudUid = options?.cloudUid ?? cloudUserUid;
       const targetRole = options?.role ?? (userRole === 'admin' ? 'admin' : 'teacher');
       if (targetCloudUid) {
         if (!options?.silent) setSaveStatus('saving');
+        isSavingRef.current = true;
         try {
           await saveCloudWorkspaceCore(teacherId, targetCloudUid, targetRole, {
             profile: payload.profile,
@@ -176,13 +188,18 @@ export default function App() {
             analysisDataset: payload.analysisDataset,
             rubricRecords: payload.rubricRecords,
           });
+          lastSavedSnapshotRef.current = serialized;
+          setSaveError('');
           setSaveStatus('saved');
           setLastSavedTime(formatSaveClock());
           return true;
-        } catch {
-          setSaveStatus('local');
+        } catch (err) {
+          setSaveError(formatFriendlyFirestoreError(err));
+          setSaveStatus('error');
           setLastSavedTime(formatSaveClock());
           return false;
+        } finally {
+          isSavingRef.current = false;
         }
       }
       if (!token) {
@@ -191,8 +208,11 @@ export default function App() {
         return false;
       }
       if (!options?.silent) setSaveStatus('saving');
+      isSavingRef.current = true;
       try {
         await saveTeacherWorkspace(token, payload, { keepalive: options?.keepalive });
+        lastSavedSnapshotRef.current = serialized;
+        setSaveError('');
         setSaveStatus('saved');
         setLastSavedTime(formatSaveClock());
         return true;
@@ -201,6 +221,8 @@ export default function App() {
         setSaveStatus('local');
         setLastSavedTime(formatSaveClock());
         return false;
+      } finally {
+        isSavingRef.current = false;
       }
     },
     [cloudUserUid, userRole],
@@ -230,7 +252,7 @@ export default function App() {
     clearPendingSaveTimer();
     const currentToken = activeToken;
     const currentTeacherId = activeTeacher.id;
-    const delay = cloudUserUid ? 900 : 450;
+    const delay = cloudUserUid ? 1000 : 450;
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
       void persistWorkspaceNow(currentTeacherId, currentToken, payload);
@@ -285,9 +307,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTeacher, handleManualSaveAll]);
 
-  // Flush unsaved changes on tab close / refresh / hide
+  // Flush unsaved changes on tab close / refresh / hide (both local server & Cloud Firestore)
   useEffect(() => {
-    if (!activeTeacher || !activeToken || workspaceReadyForId !== activeTeacher.id) return;
+    if (!activeTeacher || (!activeToken && !cloudUserUid) || workspaceReadyForId !== activeTeacher.id) return;
+    const targetRole = userRole === 'admin' ? 'admin' : 'teacher';
     const flushOnHide = () => {
       dispatchForceSave();
       const latest = latestWorkspaceRef.current;
@@ -296,8 +319,24 @@ export default function App() {
       const serialized = JSON.stringify(latest);
       if (serialized !== lastSavedSnapshotRef.current || saveTimerRef.current !== null) {
         clearPendingSaveTimer();
-        void saveTeacherWorkspace(activeToken, latest, { keepalive: true }).catch(() => {});
-        lastSavedSnapshotRef.current = serialized;
+        if (cloudUserUid) {
+          void saveCloudWorkspaceCore(activeTeacher.id, cloudUserUid, targetRole, {
+            profile: latest.profile,
+            coverConfig: latest.coverConfig,
+            analysisDataset: latest.analysisDataset,
+            rubricRecords: latest.rubricRecords,
+          })
+            .then(() => {
+              lastSavedSnapshotRef.current = serialized;
+            })
+            .catch(() => {});
+        } else if (activeToken) {
+          void saveTeacherWorkspace(activeToken, latest, { keepalive: true })
+            .then(() => {
+              lastSavedSnapshotRef.current = serialized;
+            })
+            .catch(() => {});
+        }
       }
     };
     const onVisibility = () => {
@@ -309,7 +348,7 @@ export default function App() {
       window.removeEventListener('pagehide', flushOnHide);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [activeTeacher, activeToken, workspaceReadyForId]);
+  }, [activeTeacher, activeToken, cloudUserUid, userRole, workspaceReadyForId]);
 
   const applyWorkspaceSnapshot = (
     teacher: TeacherAccount,
@@ -371,11 +410,13 @@ export default function App() {
     if (cloudUserUid && activeTeacher) {
       void upsertCloudDocument(activeTeacher.id, cloudUserUid, savedCopy)
         .then(() => {
+          setSaveError('');
           setSaveStatus('saved');
           setLastSavedTime(formatSaveClock());
         })
-        .catch(() => {
-          setSaveStatus('local');
+        .catch((err) => {
+          setSaveError(formatFriendlyFirestoreError(err));
+          setSaveStatus('error');
         });
     }
   };
@@ -481,132 +522,259 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const loadAccountWorkspace = (
-    token: string,
-    account: TeacherAccount,
-    role: 'teacher' | 'admin',
-    firebaseUid = '',
-  ) => {
-    const seq = ++loadSeqRef.current;
-    clearPendingSaveTimer();
+  const loadAccountWorkspace = useCallback(
+    (
+      token: string,
+      account: TeacherAccount,
+      role: 'teacher' | 'admin',
+      firebaseUid = '',
+      options?: { showWelcomeOverlay?: boolean },
+    ) => {
+      const seq = ++loadSeqRef.current;
+      clearPendingSaveTimer();
 
-    // Immediately clear previous account's in-memory state before loading new account
-    setActiveDoc(null);
-    setProfile(buildDefaultProfileForTeacher(account));
-    setCoverConfig(DEFAULT_COVER);
-    setDocuments([]);
-    setAnalysisDataset(SAMPLE_ANALYSIS_DATASET);
-    setRubricRecords([]);
-    setWorkspaceReadyForId(null);
-    latestWorkspaceRef.current = null;
-    setLoadingWorkspace(true);
+      // Immediately clear previous account's in-memory state before loading new account
+      setActiveDoc(null);
+      setProfile(buildDefaultProfileForTeacher(account));
+      setCoverConfig(DEFAULT_COVER);
+      setDocuments([]);
+      setAnalysisDataset(SAMPLE_ANALYSIS_DATASET);
+      setRubricRecords([]);
+      setWorkspaceReadyForId(null);
+      setSaveError('');
+      latestWorkspaceRef.current = null;
+      setLoadingWorkspace(true);
 
-    setUserRole(role);
-    setCloudUserUid(firebaseUid);
-    if (role === 'admin') {
-      setAdminToken(token);
-      setAuthToken('');
-    } else {
-      setAuthToken(token);
-      setAdminToken('');
-    }
-    setActiveTeacher(account);
-    setRoute('dashboard');
-    setShowWelcome(true);
+      setUserRole(role);
+      setCloudUserUid(firebaseUid);
+      if (role === 'admin') {
+        setAdminToken(token);
+        setAuthToken('');
+      } else {
+        setAuthToken(token);
+        setAdminToken('');
+      }
+      setActiveTeacher(account);
+      setRoute('dashboard');
+      setShowWelcome(options?.showWelcomeOverlay ?? true);
 
-    void (async () => {
-      try {
-        const remote = firebaseUid
-          ? await fetchCloudWorkspace(account.id)
-          : await fetchTeacherWorkspace(token);
-        if (loadSeqRef.current !== seq) return;
-        if (remote) {
-          applyWorkspaceSnapshot(account, remote);
-          lastSavedSnapshotRef.current = JSON.stringify({
-            profile: { ...buildDefaultProfileForTeacher(account), ...(remote.profile || {}) },
-            coverConfig: { ...DEFAULT_COVER, ...(remote.coverConfig || {}) },
-            documents: Array.isArray(remote.documents) ? remote.documents : [],
-            analysisDataset:
-              remote.analysisDataset && Array.isArray((remote.analysisDataset as Partial<AnalysisDataset>).items)
-                ? remote.analysisDataset
-                : SAMPLE_ANALYSIS_DATASET,
-            rubricRecords: Array.isArray(remote.rubricRecords) ? remote.rubricRecords : [],
-          });
-          setSaveStatus('saved');
-          setLastSavedTime(formatSaveClock());
-        } else {
+      void (async () => {
+        try {
+          const remote = firebaseUid
+            ? await fetchCloudWorkspace(account.id, firebaseUid, role === 'admin')
+            : await fetchTeacherWorkspace(token);
+          if (loadSeqRef.current !== seq) return;
+          if (remote) {
+            applyWorkspaceSnapshot(account, remote);
+            lastSavedSnapshotRef.current = JSON.stringify({
+              profile: { ...buildDefaultProfileForTeacher(account), ...(remote.profile || {}) },
+              coverConfig: { ...DEFAULT_COVER, ...(remote.coverConfig || {}) },
+              documents: Array.isArray(remote.documents) ? remote.documents : [],
+              analysisDataset:
+                remote.analysisDataset && Array.isArray((remote.analysisDataset as Partial<AnalysisDataset>).items)
+                  ? remote.analysisDataset
+                  : SAMPLE_ANALYSIS_DATASET,
+              rubricRecords: Array.isArray(remote.rubricRecords) ? remote.rubricRecords : [],
+            });
+            setSaveError('');
+            setSaveStatus('saved');
+            setLastSavedTime(formatSaveClock());
+          } else {
+            const cached = loadJson<TeacherWorkspacePayload | null>(
+              getTeacherCacheKey(account.id),
+              null,
+            );
+            applyWorkspaceSnapshot(account, cached);
+            if (cached) {
+              // Re-sync recovered local cache to Cloud Firestore or server
+              if (firebaseUid) {
+                void saveCloudWorkspaceCore(account.id, firebaseUid, role, {
+                  profile: cached.profile,
+                  coverConfig: cached.coverConfig,
+                  analysisDataset: cached.analysisDataset,
+                  rubricRecords: cached.rubricRecords,
+                })
+                  .then(async () => {
+                    const docs = Array.isArray(cached.documents) ? (cached.documents as SavedDocument[]) : [];
+                    for (const d of docs.slice(0, 50)) {
+                      await upsertCloudDocument(account.id, firebaseUid, d);
+                    }
+                    if (loadSeqRef.current === seq) {
+                      lastSavedSnapshotRef.current = JSON.stringify(cached);
+                      setSaveError('');
+                      setSaveStatus('saved');
+                      setLastSavedTime(formatSaveClock());
+                    }
+                  })
+                  .catch((err) => {
+                    if (loadSeqRef.current === seq) {
+                      setSaveError(formatFriendlyFirestoreError(err));
+                      setSaveStatus('error');
+                    }
+                  });
+              } else {
+                void saveTeacherWorkspace(token, cached)
+                  .then(() => {
+                    if (loadSeqRef.current === seq) {
+                      lastSavedSnapshotRef.current = JSON.stringify(cached);
+                      setSaveStatus('saved');
+                      setLastSavedTime(formatSaveClock());
+                    }
+                  })
+                  .catch(() => {
+                    if (loadSeqRef.current === seq) {
+                      setSaveStatus('local');
+                    }
+                  });
+              }
+            } else {
+              lastSavedSnapshotRef.current = '';
+              setSaveStatus('idle');
+            }
+          }
+        } catch (err) {
+          if (loadSeqRef.current !== seq) return;
           const cached = loadJson<TeacherWorkspacePayload | null>(
             getTeacherCacheKey(account.id),
             null,
           );
           applyWorkspaceSnapshot(account, cached);
-          if (cached) {
-            // Re-sync recovered local cache to Cloud Firestore or server
-            if (firebaseUid) {
-              void saveCloudWorkspaceCore(account.id, firebaseUid, role, {
-                profile: cached.profile,
-                coverConfig: cached.coverConfig,
-                analysisDataset: cached.analysisDataset,
-                rubricRecords: cached.rubricRecords,
-              })
-                .then(async () => {
-                  const docs = Array.isArray(cached.documents) ? (cached.documents as SavedDocument[]) : [];
-                  for (const d of docs.slice(0, 50)) {
-                    await upsertCloudDocument(account.id, firebaseUid, d);
-                  }
-                  if (loadSeqRef.current === seq) {
-                    lastSavedSnapshotRef.current = JSON.stringify(cached);
-                    setSaveStatus('saved');
-                    setLastSavedTime(formatSaveClock());
-                  }
-                })
-                .catch(() => {
-                  if (loadSeqRef.current === seq) setSaveStatus('local');
-                });
-            } else {
-              void saveTeacherWorkspace(token, cached)
-                .then(() => {
-                  if (loadSeqRef.current === seq) {
-                    lastSavedSnapshotRef.current = JSON.stringify(cached);
-                    setSaveStatus('saved');
-                    setLastSavedTime(formatSaveClock());
-                  }
-                })
-                .catch(() => {
-                  if (loadSeqRef.current === seq) {
-                    setSaveStatus('local');
-                  }
-                });
-            }
+          if (firebaseUid) {
+            setSaveError(formatFriendlyFirestoreError(err));
+            setSaveStatus('error');
           } else {
-            lastSavedSnapshotRef.current = '';
-            setSaveStatus('idle');
+            setSaveStatus(cached ? 'local' : 'idle');
+          }
+        } finally {
+          if (loadSeqRef.current === seq) {
+            setWorkspaceReadyForId(account.id);
+            setLoadingWorkspace(false);
           }
         }
-      } catch {
-        if (loadSeqRef.current !== seq) return;
-        const cached = loadJson<TeacherWorkspacePayload | null>(
-          getTeacherCacheKey(account.id),
-          null,
-        );
-        applyWorkspaceSnapshot(account, cached);
-        setSaveStatus(cached ? 'local' : 'idle');
-      } finally {
-        if (loadSeqRef.current === seq) {
-          setWorkspaceReadyForId(account.id);
-          setLoadingWorkspace(false);
-        }
+      })();
+    },
+    [],
+  );
+
+  // One-time automatic Google session restore on page load / refresh
+  useEffect(() => {
+    const unsub = subscribeToAuthState((user) => {
+      if (authRestoredRef.current) return;
+      authRestoredRef.current = true;
+      if (!user || !user.emailVerified) {
+        setRestoringSession(false);
+        return;
       }
-    })();
-  };
+      void (async () => {
+        try {
+          const isFbAdmin = await checkIsFirebaseAdmin();
+          if (isFbAdmin) {
+            loadAccountWorkspace(
+              '',
+              { ...ADMIN_ACCOUNT_PROFILE, fullName: user.displayName || ADMIN_ACCOUNT_PROFILE.fullName },
+              'admin',
+              user.uid,
+              { showWelcomeOverlay: false },
+            );
+            return;
+          }
+          const linked = await findLinkedTeacherForUser(user.uid, user.email || '');
+          if (linked && !linked.isActive) {
+            await signOutFirebase();
+            return;
+          }
+          const account: TeacherAccount = linked || {
+            id: `user_${user.uid}`,
+            username: (user.email || 'guru').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 40),
+            fullName: user.displayName || user.email || 'Guru Bahasa Inggris',
+            nickname: (user.displayName || '').split(' ')[0] || 'Teacher',
+            school: 'SMP Bahasa Inggris',
+            googleEmail: (user.email || '').toLowerCase(),
+            ownerUid: user.uid,
+            isActive: true,
+          };
+          loadAccountWorkspace('', account, 'teacher', user.uid, { showWelcomeOverlay: false });
+        } catch {
+          // Stay on login screen if session verification fails
+        } finally {
+          setRestoringSession(false);
+        }
+      })();
+    });
+    return () => unsub();
+  }, [loadAccountWorkspace]);
 
-  const handleLoginSuccess = (token: string, teacher: TeacherAccount) => {
-    loadAccountWorkspace(token, teacher, 'teacher', '');
-  };
+  // Real-time cross-device sync for active Cloud Firestore workspace & documents
+  useEffect(() => {
+    if (!cloudUserUid || !activeTeacher || workspaceReadyForId !== activeTeacher.id) return;
+    const workspaceId = activeTeacher.id;
+    const adminMode = userRole === 'admin';
+    const baseProfile = buildDefaultProfileForTeacher(activeTeacher);
 
-  const handleAdminLoginSuccess = (token: string) => {
-    loadAccountWorkspace(token, ADMIN_ACCOUNT_PROFILE, 'admin', '');
-  };
+    const unsubCore = subscribeCloudWorkspaceCore(
+      workspaceId,
+      (core) => {
+        if (!core || saveTimerRef.current !== null || isSavingRef.current) return;
+        const nextProfile = { ...baseProfile, ...(core.profile as Partial<SchoolProfile>) };
+        const nextCover = { ...DEFAULT_COVER, ...(core.coverConfig as Partial<CoverConfig>) };
+        const coreAnalysis = core.analysisDataset as Partial<AnalysisDataset> | undefined;
+        const nextAnalysis =
+          coreAnalysis && Array.isArray(coreAnalysis.items)
+            ? (coreAnalysis as AnalysisDataset)
+            : SAMPLE_ANALYSIS_DATASET;
+        const nextRubrics = Array.isArray(core.rubricRecords)
+          ? (core.rubricRecords as RubricRecord[])
+          : [];
+        setProfile(nextProfile);
+        setCoverConfig(nextCover);
+        setAnalysisDataset(nextAnalysis);
+        setRubricRecords(nextRubrics);
+        const currentDocs = latestWorkspaceRef.current?.documents || [];
+        lastSavedSnapshotRef.current = JSON.stringify({
+          profile: nextProfile,
+          coverConfig: nextCover,
+          documents: currentDocs,
+          analysisDataset: nextAnalysis,
+          rubricRecords: nextRubrics,
+        });
+        setSaveError('');
+        setSaveStatus('saved');
+        setLastSavedTime(formatSaveClock());
+      },
+      (err) => {
+        setSaveError(formatFriendlyFirestoreError(err));
+        setSaveStatus('error');
+      },
+    );
+
+    const unsubDocs = subscribeCloudDocuments(
+      workspaceId,
+      cloudUserUid,
+      adminMode,
+      (docs) => {
+        if (saveTimerRef.current !== null || isSavingRef.current) return;
+        setDocuments(docs);
+        if (latestWorkspaceRef.current) {
+          lastSavedSnapshotRef.current = JSON.stringify({
+            ...latestWorkspaceRef.current,
+            documents: docs,
+          });
+        }
+        setSaveError('');
+        setSaveStatus('saved');
+        setLastSavedTime(formatSaveClock());
+      },
+      (err) => {
+        setSaveError(formatFriendlyFirestoreError(err));
+        setSaveStatus('error');
+      },
+    );
+
+    return () => {
+      unsubCore();
+      unsubDocs();
+    };
+  }, [cloudUserUid, activeTeacher, userRole, workspaceReadyForId]);
 
   const handleCloudTeacherLogin = (uid: string, teacher: TeacherAccount) => {
     loadAccountWorkspace('', teacher, 'teacher', uid);
@@ -685,6 +853,7 @@ export default function App() {
     latestWorkspaceRef.current = null;
     lastSavedSnapshotRef.current = '';
     setSaveStatus('idle');
+    setSaveError('');
     setLastSavedTime('');
     setWorkspaceReadyForId(null);
     setLoadingWorkspace(false);
@@ -705,11 +874,18 @@ export default function App() {
     setMobileOpen(false);
   };
 
+  if (restoringSession && !activeTeacher) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex flex-col items-center justify-center gap-3 text-slate-600 p-4">
+        <Loader2 className="w-6 h-6 animate-spin text-[#0f1f4b]" />
+        <p className="text-sm font-medium">Memulihkan sesi Cloud DITO...</p>
+      </div>
+    );
+  }
+
   if (!activeTeacher) {
     return (
       <LoginView
-        onLoginSuccess={handleLoginSuccess}
-        onAdminLoginSuccess={handleAdminLoginSuccess}
         onCloudTeacherLogin={handleCloudTeacherLogin}
         onCloudAdminLogin={handleCloudAdminLogin}
       />
@@ -766,14 +942,20 @@ export default function App() {
                     ? 'bg-blue-50 border-blue-200 text-blue-700'
                     : saveStatus === 'saved'
                       ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                      : saveStatus === 'error'
+                        ? 'bg-red-50 border-red-200 text-red-800'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
                 }`}
                 title={
                   saveStatus === 'saving'
                     ? 'Menyimpan perubahan otomatis...'
                     : saveStatus === 'saved'
-                      ? `Perubahan akun tersimpan otomatis ke server & perangkat (${lastSavedTime})`
-                      : `Perubahan tersimpan di perangkat ini (${lastSavedTime})`
+                      ? isCloudSession
+                        ? `Perubahan akun tersinkron otomatis ke Cloud Firestore (${lastSavedTime})`
+                        : `Perubahan akun tersimpan otomatis ke server & perangkat (${lastSavedTime})`
+                      : saveStatus === 'error'
+                        ? saveError || 'Gagal menyinkronkan ke Cloud Firestore. Klik Simpan untuk mencoba lagi.'
+                        : `Perubahan tersimpan di perangkat ini (${lastSavedTime})`
                 }
               >
                 {saveStatus === 'saving' ? (
@@ -785,10 +967,12 @@ export default function App() {
                 )}
                 <span>
                   {saveStatus === 'saving'
-                    ? 'Menyimpan...'
+                    ? isCloudSession ? 'Menyimpan Cloud...' : 'Menyimpan...'
                     : saveStatus === 'saved'
-                      ? `Tersimpan ${lastSavedTime}`
-                      : `Tersimpan lokal ${lastSavedTime}`}
+                      ? isCloudSession ? `Cloud ${lastSavedTime}` : `Tersimpan ${lastSavedTime}`
+                      : saveStatus === 'error'
+                        ? 'Gagal Cloud'
+                        : `Tersimpan lokal ${lastSavedTime}`}
                 </span>
               </div>
             )}
@@ -832,6 +1016,20 @@ export default function App() {
           key={activeTeacher.id}
           className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
         >
+          {isCloudSession && saveStatus === 'error' && saveError && (
+            <div className="no-print mb-4 flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900">
+              <span>
+                <strong>Sinkronisasi Cloud tertunda:</strong> {saveError}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleManualSaveAll()}
+                className="px-2.5 py-1 rounded-md bg-red-600 text-white font-semibold hover:bg-red-700 shrink-0 cursor-pointer"
+              >
+                Coba Lagi
+              </button>
+            </div>
+          )}
           {loadingWorkspace ? (
             <div className="min-h-[280px] flex flex-col items-center justify-center gap-3 text-slate-600">
               <Loader2 className="w-6 h-6 animate-spin text-[#0f1f4b]" />
@@ -949,12 +1147,9 @@ export default function App() {
 
           {route === 'master-data' && isAdmin && (
             <MasterDataView
-              adminToken={adminToken}
-              onAdminTokenChange={setAdminToken}
               activeTeacher={activeTeacher}
               onActiveTeacherUpdated={() => {}}
               onPreviewTeacher={(teacher) => setPreviewTeacher(teacher)}
-              isCloudMode={isCloudSession}
             />
           )}
             </>

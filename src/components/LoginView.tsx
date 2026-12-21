@@ -1,151 +1,60 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  Eye,
-  EyeOff,
-  LogIn,
   AlertCircle,
-  Users,
-  ChevronDown,
-  ChevronUp,
   ShieldCheck,
   Loader2,
   UserCheck,
-  Lock,
+  CloudCheck,
 } from 'lucide-react';
 import {
   MASCOT_IMAGE_URL,
-  type PublicTeacherSummary,
   type TeacherAccount,
 } from '../utils/teachersData';
-import {
-  claimAdminPassword,
-  fetchAdminStatus,
-  fetchPublicTeachers,
-  loginAdmin,
-  loginTeacher,
-} from '../utils/authApi';
 import { unlockSpeech } from '../utils/speech';
 import {
   checkIsFirebaseAdmin,
+  formatFriendlyAuthError,
   signInWithGooglePopup,
   signOutFirebase,
 } from '../lib/firebase';
 import { findLinkedTeacherForUser } from '../utils/cloudStore';
 
 interface LoginViewProps {
-  onLoginSuccess: (token: string, teacher: TeacherAccount) => void;
-  onAdminLoginSuccess: (adminToken: string) => void;
-  onCloudTeacherLogin?: (uid: string, teacher: TeacherAccount) => void;
-  onCloudAdminLogin?: (uid: string, email: string, displayName: string) => void;
+  onCloudTeacherLogin: (uid: string, teacher: TeacherAccount) => void;
+  onCloudAdminLogin: (uid: string, email: string, displayName: string) => void;
+}
+
+function GoogleMark({ className = 'w-5 h-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </svg>
+  );
 }
 
 export function LoginView({
-  onLoginSuccess,
-  onAdminLoginSuccess,
   onCloudTeacherLogin,
   onCloudAdminLogin,
 }: LoginViewProps) {
   const [accountTab, setAccountTab] = useState<'teacher' | 'admin'>('teacher');
-
-  // Teacher login state
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [showMembers, setShowMembers] = useState(false);
-  const [members, setMembers] = useState<PublicTeacherSummary[]>([]);
-  const [loadingMembers, setLoadingMembers] = useState(false);
-  const passwordInputRef = useRef<HTMLInputElement>(null);
-
-  // Admin login state
-  const [adminConfigured, setAdminConfigured] = useState<boolean | null>(null);
-  const [adminPassword, setAdminPassword] = useState('');
-  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
-  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [adminError, setAdminError] = useState('');
-  const [adminSubmitting, setAdminSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setLoadingMembers(true);
-    fetchPublicTeachers()
-      .then((list) => {
-        if (active) setMembers(list);
-      })
-      .catch(() => {
-        if (active) setMembers([]);
-      })
-      .finally(() => {
-        if (active) setLoadingMembers(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (accountTab !== 'admin' || adminConfigured !== null) return;
-    let active = true;
-    fetchAdminStatus()
-      .then((status) => {
-        if (active) setAdminConfigured(status.configured);
-      })
-      .catch(() => {
-        if (active) setAdminConfigured(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [accountTab, adminConfigured]);
-
-  const handleTeacherSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    unlockSpeech();
-    setError('');
-    setSubmitting(true);
-    try {
-      const result = await loginTeacher(username, password);
-      onLoginSuccess(result.token, result.teacher);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Username atau password tidak sesuai. Silakan periksa kembali akun anggota MGMP Anda.',
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleAdminSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    unlockSpeech();
-    setAdminError('');
-    setAdminSubmitting(true);
-    try {
-      if (adminConfigured === false) {
-        if (adminPassword.length < 4) {
-          throw new Error('Password admin minimal 4 karakter.');
-        }
-        if (adminPassword !== adminConfirmPassword) {
-          throw new Error('Konfirmasi password admin tidak cocok.');
-        }
-        const res = await claimAdminPassword(adminPassword, adminConfirmPassword);
-        onAdminLoginSuccess(res.token);
-      } else {
-        const res = await loginAdmin(adminPassword);
-        onAdminLoginSuccess(res.token);
-      }
-    } catch (err) {
-      setAdminError(
-        err instanceof Error ? err.message : 'Gagal masuk ke akun Admin. Periksa kembali password.',
-      );
-    } finally {
-      setAdminSubmitting(false);
-    }
-  };
 
   const handleGoogleTeacherLogin = async () => {
     unlockSpeech();
@@ -165,7 +74,11 @@ export function LoginView({
       }
       const account: TeacherAccount = linked || {
         id: `user_${user.uid}`,
-        username: (user.email || 'guru').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 40),
+        username: (user.email || 'guru')
+          .split('@')[0]
+          .toLowerCase()
+          .replace(/[^a-z0-9._-]/g, '_')
+          .slice(0, 40),
         fullName: user.displayName || user.email || 'Guru Bahasa Inggris',
         nickname: (user.displayName || '').split(' ')[0] || 'Teacher',
         school: 'SMP Bahasa Inggris',
@@ -173,13 +86,9 @@ export function LoginView({
         ownerUid: user.uid,
         isActive: true,
       };
-      onCloudTeacherLogin?.(user.uid, account);
+      onCloudTeacherLogin(user.uid, account);
     } catch (err) {
-      setError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Gagal masuk dengan Google. Silakan coba lagi.',
-      );
+      setError(formatFriendlyAuthError(err));
     } finally {
       setGoogleSubmitting(false);
     }
@@ -199,25 +108,14 @@ export function LoginView({
       const allowed = await checkIsFirebaseAdmin();
       if (!allowed) {
         await signOutFirebase();
-        throw new Error('Akun Google ini bukan Admin DITO. Gunakan email Admin terdaftar.');
+        throw new Error('Akun Google ini bukan Admin DITO. Gunakan email Admin yang terdaftar.');
       }
-      onCloudAdminLogin?.(user.uid, user.email || '', user.displayName || 'Administrator DITO');
+      onCloudAdminLogin(user.uid, user.email || '', user.displayName || 'Administrator DITO');
     } catch (err) {
-      setAdminError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Gagal masuk sebagai Admin dengan Google.',
-      );
+      setAdminError(formatFriendlyAuthError(err));
     } finally {
       setGoogleSubmitting(false);
     }
-  };
-
-  const selectMember = (account: PublicTeacherSummary) => {
-    setUsername(account.username);
-    setPassword('');
-    setError('');
-    window.setTimeout(() => passwordInputRef.current?.focus(), 0);
   };
 
   return (
@@ -254,28 +152,29 @@ export function LoginView({
                 Digital Teacher Organizer
               </h2>
               <p className="text-xs text-slate-300 leading-relaxed max-w-xs">
-                Masuk sebagai Guru atau Admin untuk menyusun perangkat ajar, modul pembelajaran, LKPD, naskah soal, prompt Gemini, dan mengelola anggota.
+                Masuk dengan akun Google untuk menyusun perangkat ajar, modul pembelajaran, materi &amp; LKPD, naskah soal, serta mengelola data guru MGMP.
               </p>
             </div>
           </div>
 
           <div className="text-[11px] text-slate-400 text-center md:text-left border-t border-white/10 pt-3">
-            Kurikulum Merdeka · Ruang Kerja Guru Bahasa Inggris SMP
+            Kurikulum Merdeka · Tersinkron Otomatis ke Cloud
           </div>
         </div>
 
-        {/* Right Login Form Panel */}
+        {/* Right Google Sign-In Panel */}
         <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
           {/* Account Type Switcher */}
-          <div className="mb-6">
+          <div className="mb-7">
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
               <button
                 type="button"
+                disabled={googleSubmitting}
                 onClick={() => {
                   setAccountTab('teacher');
                   setAdminError('');
                 }}
-                className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-60 ${
                   accountTab === 'teacher'
                     ? 'bg-white text-[#0f1f4b] shadow-xs ring-1 ring-slate-200'
                     : 'text-slate-600 hover:text-slate-900'
@@ -286,11 +185,12 @@ export function LoginView({
               </button>
               <button
                 type="button"
+                disabled={googleSubmitting}
                 onClick={() => {
                   setAccountTab('admin');
                   setError('');
                 }}
-                className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-60 ${
                   accountTab === 'admin'
                     ? 'bg-[#0f1f4b] text-amber-200 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -303,283 +203,94 @@ export function LoginView({
           </div>
 
           {accountTab === 'teacher' ? (
-            <>
-              <div className="mb-5">
+            <div className="space-y-5">
+              <div>
                 <div className="text-xs font-semibold tracking-wider uppercase text-[#0f1f4b]">
                   Login Guru
                 </div>
                 <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-1">
                   Masuk ke Ruang Kerja
                 </h1>
-                <p className="text-sm text-slate-600 mt-1">
-                  Setiap akun guru memiliki arsip dan penyimpanan perangkat ajar tersendiri.
+                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
+                  Gunakan akun Google sekolah (<span className="font-medium text-slate-800">belajar.id</span>) atau Gmail Anda. Seluruh arsip perangkat ajar otomatis tersimpan dan terbaca di semua perangkat.
                 </p>
               </div>
 
-              {onCloudTeacherLogin && (
-                <div className="mb-4 space-y-3">
-                  <button
-                    type="button"
-                    disabled={googleSubmitting || submitting}
-                    onClick={() => void handleGoogleTeacherLogin()}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold rounded-lg border-2 border-[#0f1f4b] bg-white text-[#0f1f4b] hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {googleSubmitting ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <UserCheck className="w-4 h-4" />
-                    )}
-                    {googleSubmitting ? 'Menghubungkan...' : 'Masuk dengan Google (Sinkron Semua Perangkat)'}
-                  </button>
-                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                    <span className="h-px flex-1 bg-slate-200" />
-                    <span>atau login username &amp; password</span>
-                    <span className="h-px flex-1 bg-slate-200" />
-                  </div>
+              <button
+                type="button"
+                disabled={googleSubmitting}
+                onClick={() => void handleGoogleTeacherLogin()}
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-3 px-5 py-3 text-sm font-semibold rounded-xl border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-[#0f1f4b]/40 shadow-xs disabled:opacity-60 transition-all cursor-pointer"
+              >
+                {googleSubmitting ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-[#0f1f4b]" />
+                ) : (
+                  <GoogleMark className="w-5 h-5 shrink-0" />
+                )}
+                <span>{googleSubmitting ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}</span>
+              </button>
+
+              {error && (
+                <div className="flex items-start gap-2.5 text-xs sm:text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
                 </div>
               )}
 
-              <form onSubmit={handleTeacherSubmit} className="space-y-4">
-                <label className="block">
-                  <span className="text-xs font-semibold text-slate-700">Username</span>
-                  <input
-                    type="text"
-                    autoComplete="username"
-                    required
-                    value={username}
-                    onChange={(e) => {
-                      setUsername(e.target.value);
-                      if (error) setError('');
-                    }}
-                    placeholder="Contoh: budi_smpn1"
-                    className="mt-1.5 w-full min-h-[42px] px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b] transition-colors"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="text-xs font-semibold text-slate-700">Password</span>
-                  <div className="relative mt-1.5">
-                    <input
-                      ref={passwordInputRef}
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      required
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (error) setError('');
-                      }}
-                      placeholder="Masukkan password Anda"
-                      className="w-full min-h-[42px] px-3.5 py-2.5 pr-10 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b] transition-colors"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </label>
-
-                {error && (
-                  <div className="flex items-start gap-2 text-xs sm:text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#0f1f4b] text-white hover:bg-[#19306e] disabled:opacity-70 transition-colors cursor-pointer"
-                >
-                  {submitting ? (
-                    <Loader2 className="w-4 h-4 text-amber-300 animate-spin" />
-                  ) : (
-                    <LogIn className="w-4 h-4 text-amber-300" />
-                  )}
-                  {submitting ? 'Memverifikasi akun...' : 'Masuk sebagai Guru'}
-                </button>
-              </form>
-
-              {/* Collapsible Registered Members Directory (NO passwords shown) */}
-              <div className="mt-6 pt-5 border-t border-slate-200 space-y-3">
-                <button
-                  type="button"
-                  onClick={() => setShowMembers((v) => !v)}
-                  className="w-full flex items-center justify-between text-xs font-medium text-slate-600 hover:text-[#0f1f4b] cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5" />
-                    Daftar anggota MGMP terdaftar ({loadingMembers ? '...' : members.length})
-                  </span>
-                  {showMembers ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </button>
-
-                {showMembers && (
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
-                    {loadingMembers ? (
-                      <div className="text-xs text-slate-500 py-2">Memuat daftar guru...</div>
-                    ) : members.length === 0 ? (
-                      <div className="text-xs text-slate-500 py-2">
-                        Belum ada akun guru aktif. Silakan masuk sebagai Admin untuk menambahkan anggota.
-                      </div>
-                    ) : (
-                      members.map((acc) => (
-                        <button
-                          key={acc.id}
-                          type="button"
-                          onClick={() => selectMember(acc)}
-                          className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left rounded-md border border-slate-200 bg-slate-50 hover:bg-amber-50/60 hover:border-amber-300/70 transition-colors cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">{acc.fullName}</div>
-                            <div className="text-[11px] text-slate-500 truncate">{acc.school}</div>
-                          </div>
-                          <span className="text-[11px] font-mono text-[#0f1f4b] shrink-0">
-                            {acc.username}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                    <p className="text-[11px] text-slate-500 pt-1">
-                      Klik nama untuk mengisi username otomatis, lalu masukkan password Anda.
-                    </p>
-                  </div>
-                )}
+              <div className="flex items-start gap-2.5 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 leading-relaxed">
+                <CloudCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  Setiap akun Google memiliki ruang kerja pribadi yang <strong>tersimpan otomatis</strong>. Jika email Anda sudah didaftarkan Admin, nama &amp; sekolah Anda langsung terhubung otomatis.
+                </span>
               </div>
-            </>
+            </div>
           ) : (
-            <>
-              <div className="mb-5">
+            <div className="space-y-5">
+              <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase text-amber-700">
                   <ShieldCheck className="w-4 h-4" />
                   Login Administrator
                 </div>
                 <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-1">
-                  {adminConfigured === false ? 'Buat Password Admin' : 'Masuk sebagai Admin'}
+                  Masuk sebagai Admin
                 </h1>
-                <p className="text-sm text-slate-600 mt-1">
-                  {adminConfigured === false
-                    ? 'Password admin belum diatur. Buat password baru untuk mengakses seluruh fitur DITO sekaligus Master Data Guru.'
-                    : 'Akun Admin dapat menggunakan seluruh fitur perangkat ajar DITO sekaligus mengelola Master Data Guru.'}
+                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
+                  Gunakan akun Google Administrator terdaftar untuk mengakses seluruh fitur perangkat ajar sekaligus mengelola <strong>Master Data Guru</strong>.
                 </p>
               </div>
 
-              {onCloudAdminLogin && (
-                <div className="mb-4 space-y-3">
-                  <button
-                    type="button"
-                    disabled={googleSubmitting || adminSubmitting}
-                    onClick={() => void handleGoogleAdminLogin()}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold rounded-lg bg-[#0f1f4b] text-amber-200 hover:bg-[#19306e] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {googleSubmitting ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <ShieldCheck className="w-4 h-4" />
-                    )}
-                    {googleSubmitting ? 'Memverifikasi Google...' : 'Masuk dengan Google (Admin Cloud — Sinkron)'}
-                  </button>
-                  <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-1.5 leading-relaxed">
-                    Disarankan: login Admin dengan Google agar <strong>password admin, data akun guru, dan arsip</strong> tersimpan permanen di Cloud Firestore &amp; terbaca di semua perangkat.
-                  </p>
-                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                    <span className="h-px flex-1 bg-slate-200" />
-                    <span>atau password server lokal</span>
-                    <span className="h-px flex-1 bg-slate-200" />
-                  </div>
+              <button
+                type="button"
+                disabled={googleSubmitting}
+                onClick={() => void handleGoogleAdminLogin()}
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-3 px-5 py-3 text-sm font-semibold rounded-xl bg-[#0f1f4b] text-white hover:bg-[#19306e] shadow-xs disabled:opacity-60 transition-all cursor-pointer"
+              >
+                {googleSubmitting ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-amber-300" />
+                ) : (
+                  <span className="w-6 h-6 rounded-full bg-white flex items-center justify-center shrink-0">
+                    <GoogleMark className="w-4 h-4" />
+                  </span>
+                )}
+                <span>
+                  {googleSubmitting ? 'Memverifikasi akun Admin...' : 'Masuk Admin dengan Google'}
+                </span>
+              </button>
+
+              {adminError && (
+                <div className="flex items-start gap-2.5 text-xs sm:text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{adminError}</span>
                 </div>
               )}
 
-              {adminConfigured === null ? (
-                <div className="py-8 flex items-center justify-center gap-2 text-sm text-slate-500">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Memeriksa status akun admin...
-                </div>
-              ) : (
-                <form onSubmit={handleAdminSubmit} className="space-y-4">
-                  <label className="block">
-                    <span className="text-xs font-semibold text-slate-700">
-                      {adminConfigured === false ? 'Password Admin Baru (min. 4 karakter)' : 'Password Admin'}
-                    </span>
-                    <div className="relative mt-1.5">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type={showAdminPassword ? 'text' : 'password'}
-                        required
-                        minLength={adminConfigured === false ? 4 : 1}
-                        value={adminPassword}
-                        onChange={(e) => {
-                          setAdminPassword(e.target.value);
-                          if (adminError) setAdminError('');
-                        }}
-                        placeholder={
-                          adminConfigured === false ? 'Buat password admin...' : 'Masukkan password admin'
-                        }
-                        className="w-full min-h-[42px] pl-9 pr-10 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/25 focus:border-amber-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowAdminPassword((v) => !v)}
-                        aria-label={showAdminPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                      >
-                        {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </label>
-
-                  {adminConfigured === false && (
-                    <label className="block">
-                      <span className="text-xs font-semibold text-slate-700">Konfirmasi Password Admin</span>
-                      <input
-                        type={showAdminPassword ? 'text' : 'password'}
-                        required
-                        minLength={4}
-                        value={adminConfirmPassword}
-                        onChange={(e) => {
-                          setAdminConfirmPassword(e.target.value);
-                          if (adminError) setAdminError('');
-                        }}
-                        placeholder="Ulangi password admin"
-                        className="mt-1.5 w-full min-h-[42px] px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/25 focus:border-amber-600"
-                      />
-                    </label>
-                  )}
-
-                  {adminError && (
-                    <div className="flex items-start gap-2 text-xs sm:text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{adminError}</span>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={adminSubmitting}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-amber-500 text-[#0c1a3f] hover:bg-amber-400 disabled:opacity-70 transition-colors cursor-pointer"
-                  >
-                    {adminSubmitting ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <ShieldCheck className="w-4 h-4" />
-                    )}
-                    {adminSubmitting
-                      ? 'Memverifikasi...'
-                      : adminConfigured === false
-                        ? 'Simpan & Masuk sebagai Admin'
-                        : 'Masuk sebagai Admin'}
-                  </button>
-                </form>
-              )}
-
-              <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 leading-relaxed">
-                Sebagai Admin, Anda memperoleh akses penuh ke semua fitur DITO (Modul Ajar, LKPD, Soal, Perangkat, Generator Prompt) ditambah menu khusus <strong>Master Data Guru</strong>.
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+                <CloudCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>
+                  Seluruh data akun guru dan arsip Admin <strong>tersimpan otomatis &amp; permanen di Cloud Firestore</strong> sehingga selalu terbaca di semua perangkat.
+                </span>
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>

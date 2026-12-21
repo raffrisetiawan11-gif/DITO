@@ -1,5 +1,12 @@
 import { initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  getAuth,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { doc, getDoc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -63,6 +70,54 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFriendlyAuthError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const code = (err as { code?: string })?.code || '';
+  const combined = `${code} ${raw}`.toLowerCase();
+
+  if (combined.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'domain ini';
+    return `Domain "${host}" belum diizinkan di Firebase. Buka Firebase Console → Authentication → Settings → Authorized domains lalu tambahkan "${host}".`;
+  }
+  if (combined.includes('auth/popup-blocked')) {
+    return 'Jendela login Google diblokir oleh browser. Izinkan pop-up untuk situs ini lalu coba lagi.';
+  }
+  if (combined.includes('auth/popup-closed-by-user') || combined.includes('auth/cancelled-popup-request')) {
+    return 'Login Google dibatalkan sebelum selesai. Silakan klik tombol login lagi.';
+  }
+  if (combined.includes('auth/network-request-failed')) {
+    return 'Koneksi internet bermasalah saat menghubungi Google. Periksa jaringan Anda lalu coba lagi.';
+  }
+  if (combined.includes('auth/account-exists-with-different-credential')) {
+    return 'Email ini sudah terdaftar dengan metode masuk berbeda.';
+  }
+  return raw || 'Gagal masuk dengan Google. Silakan coba lagi.';
+}
+
+export function formatFriendlyFirestoreError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  let inner = raw;
+  try {
+    const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+    if (parsed && typeof parsed.error === 'string') {
+      inner = parsed.error;
+    }
+  } catch {
+    // Not a JSON-wrapped error
+  }
+  const lower = inner.toLowerCase();
+  if (lower.includes('quota exceeded')) {
+    return 'Kuota harian Cloud Firestore habis (akan reset besok pagi). Data tetap tersimpan sementara di perangkat ini.';
+  }
+  if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    return 'Izin akses Cloud Firestore ditolak. Pastikan Anda masuk dengan akun Google yang terdaftar (Admin/Guru aktif) dan aturan Firestore sudah diperbarui.';
+  }
+  if (lower.includes('unavailable') || lower.includes('client is offline') || lower.includes('failed to get document')) {
+    return 'Koneksi ke Cloud Firestore terputus sementara. Perubahan disimpan di perangkat ini dan akan dicoba ulang otomatis.';
+  }
+  return inner || 'Gagal terhubung ke Cloud Firestore.';
+}
+
 async function testConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -73,6 +128,10 @@ async function testConnection(): Promise<void> {
   }
 }
 void testConnection();
+
+export function subscribeToAuthState(callback: (user: User | null) => void): () => void {
+  return onAuthStateChanged(auth, callback);
+}
 
 export async function signInWithGooglePopup() {
   return signInWithPopup(auth, googleProvider);
