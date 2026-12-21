@@ -1610,14 +1610,30 @@ interface SessionEntry {
   expiresAt: number;
 }
 
-const DATA_DIR = path.resolve(__dirname, 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const DATA_DIR = process.env.DITO_DATA_DIR
+  ? path.resolve(process.env.DITO_DATA_DIR)
+  : IS_VERCEL
+    ? path.join('/tmp', 'dito-data')
+    : path.resolve(__dirname, 'data');
 const AUTH_STORE_FILE = path.join(DATA_DIR, 'auth-store.json');
 const TEACHER_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const ADMIN_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,40}$/;
 
+const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32).toString('hex');
+function getSessionSigningKey(): Buffer {
+  const seed = String(process.env.SESSION_SECRET || '').trim() ||
+    (IS_VERCEL ? String(process.env.GEMINI_API_KEY || '').trim() : '');
+  const material = seed || EPHEMERAL_FALLBACK_KEY;
+  return crypto.createHash('sha256').update(material).digest();
+}
+
 const sessions = new Map<string, SessionEntry>();
+const revokedTokenHashes = new Set<string>();
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+let memoryAuthStore: AuthStoreData | null = null;
+const memoryWorkspaces = new Map<string, StoredTeacherWorkspace>();
 
 function hashPassword(plain: string): StoredPasswordHash {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -1668,10 +1684,15 @@ function toAdminTeacher(record: StoredTeacherRecord) {
 }
 
 function writeAuthStoreAtomic(data: AuthStoreData): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmpFile = `${AUTH_STORE_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmpFile, AUTH_STORE_FILE);
+  memoryAuthStore = data;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpFile = `${AUTH_STORE_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpFile, AUTH_STORE_FILE);
+  } catch (err) {
+    console.warn('[DITO Auth Store] Disk write skipped, using memory fallback:', err instanceof Error ? err.message : err);
+  }
 }
 
 function createInitialAuthStore(): AuthStoreData {
@@ -1728,12 +1749,12 @@ const DEFAULT_SEED_CODES: Record<string, string> = {
 function loadAuthStore(): AuthStoreData {
   try {
     if (!fs.existsSync(AUTH_STORE_FILE)) {
-      return createInitialAuthStore();
+      return memoryAuthStore || createInitialAuthStore();
     }
     const raw = fs.readFileSync(AUTH_STORE_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<AuthStoreData>;
     if (!parsed || !Array.isArray(parsed.teachers)) {
-      return createInitialAuthStore();
+      return memoryAuthStore || createInitialAuthStore();
     }
     let migrated = false;
     const teachers = parsed.teachers.map((t) => {
@@ -1751,23 +1772,34 @@ function loadAuthStore(): AuthStoreData {
       adminPassword: parsed.adminPassword ?? null,
       teachers,
     };
+    memoryAuthStore = store;
     if (migrated) {
       writeAuthStoreAtomic(store);
     }
     return store;
   } catch {
-    return createInitialAuthStore();
+    return memoryAuthStore || createInitialAuthStore();
   }
 }
 
+function hashTokenId(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
 function issueSession(role: 'teacher' | 'admin', teacherId?: string): string {
-  const token = crypto.randomBytes(32).toString('hex');
   const ttl = role === 'admin' ? ADMIN_SESSION_TTL_MS : TEACHER_SESSION_TTL_MS;
-  sessions.set(token, {
+  const entry: SessionEntry = {
     role,
     teacherId,
     expiresAt: Date.now() + ttl,
-  });
+  };
+  const payload = Buffer.from(
+    JSON.stringify({ ...entry, nonce: crypto.randomBytes(12).toString('hex') }),
+    'utf8',
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSigningKey()).update(payload).digest('base64url');
+  const token = `${payload}.${sig}`;
+  sessions.set(token, entry);
   return token;
 }
 
@@ -1779,20 +1811,50 @@ function readBearerToken(req: Request): string {
 
 function getValidSession(token: string, expectedRole?: 'teacher' | 'admin'): SessionEntry | null {
   if (!token) return null;
-  const entry = sessions.get(token);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    sessions.delete(token);
+  if (revokedTokenHashes.has(hashTokenId(token))) return null;
+
+  const cached = sessions.get(token);
+  if (cached) {
+    if (Date.now() > cached.expiresAt) {
+      sessions.delete(token);
+      return null;
+    }
+    if (expectedRole && cached.role !== expectedRole) return null;
+    return cached;
+  }
+
+  // Stateless HMAC verification so sessions survive Vercel serverless cold starts
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return null;
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', getSessionSigningKey())
+      .update(payload)
+      .digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Partial<SessionEntry>;
+    if (decoded.role !== 'teacher' && decoded.role !== 'admin') return null;
+    if (typeof decoded.expiresAt !== 'number' || Date.now() > decoded.expiresAt) return null;
+    if (expectedRole && decoded.role !== expectedRole) return null;
+    return {
+      role: decoded.role,
+      teacherId: decoded.teacherId,
+      expiresAt: decoded.expiresAt,
+    };
+  } catch {
     return null;
   }
-  if (expectedRole && entry.role !== expectedRole) return null;
-  return entry;
 }
 
 function revokeTeacherSessions(teacherId: string): void {
   for (const [token, entry] of sessions.entries()) {
     if (entry.role === 'teacher' && entry.teacherId === teacherId) {
       sessions.delete(token);
+      revokedTokenHashes.add(hashTokenId(token));
     }
   }
 }
@@ -1885,6 +1947,7 @@ app.get('/api/auth/me', (req: Request, res: Response) => {
   const teacher = store.teachers.find((t) => t.id === session.teacherId && t.isActive);
   if (!teacher) {
     sessions.delete(token);
+    revokedTokenHashes.add(hashTokenId(token));
     res.status(401).json({ error: 'Akun guru tidak lagi aktif.' });
     return;
   }
@@ -1894,7 +1957,10 @@ app.get('/api/auth/me', (req: Request, res: Response) => {
 // Teacher Logout
 app.post('/api/auth/logout', (req: Request, res: Response) => {
   const token = readBearerToken(req);
-  if (token) sessions.delete(token);
+  if (token) {
+    sessions.delete(token);
+    revokedTokenHashes.add(hashTokenId(token));
+  }
   res.json({ ok: true });
 });
 
@@ -1995,7 +2061,10 @@ app.post('/api/admin/login', (req: Request, res: Response) => {
 // Admin Logout
 app.post('/api/admin/logout', (req: Request, res: Response) => {
   const token = readBearerToken(req);
-  if (token) sessions.delete(token);
+  if (token) {
+    sessions.delete(token);
+    revokedTokenHashes.add(hashTokenId(token));
+  }
   res.json({ ok: true });
 });
 
@@ -2206,13 +2275,17 @@ function getTeacherWorkspacePath(teacherId: string): string | null {
 
 function readTeacherWorkspace(teacherId: string): StoredTeacherWorkspace | null {
   const filePath = getTeacherWorkspacePath(teacherId);
-  if (!filePath || !fs.existsSync(filePath)) return null;
+  if (!filePath) return null;
+  if (memoryWorkspaces.has(teacherId) && !fs.existsSync(filePath)) {
+    return memoryWorkspaces.get(teacherId) || null;
+  }
+  if (!fs.existsSync(filePath)) return memoryWorkspaces.get(teacherId) || null;
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoredTeacherWorkspace>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (!parsed.profile || typeof parsed.profile !== 'object') return null;
-    return {
+    if (!parsed || typeof parsed !== 'object') return memoryWorkspaces.get(teacherId) || null;
+    if (!parsed.profile || typeof parsed.profile !== 'object') return memoryWorkspaces.get(teacherId) || null;
+    const ws: StoredTeacherWorkspace = {
       version: 1,
       updatedAt: String(parsed.updatedAt || new Date().toISOString()),
       profile: parsed.profile as Record<string, unknown>,
@@ -2225,22 +2298,30 @@ function readTeacherWorkspace(teacherId: string): StoredTeacherWorkspace | null 
         : {}) as Record<string, unknown>,
       rubricRecords: Array.isArray(parsed.rubricRecords) ? parsed.rubricRecords : [],
     };
+    memoryWorkspaces.set(teacherId, ws);
+    return ws;
   } catch {
-    return null;
+    return memoryWorkspaces.get(teacherId) || null;
   }
 }
 
 function writeTeacherWorkspaceAtomic(teacherId: string, data: StoredTeacherWorkspace): boolean {
   const filePath = getTeacherWorkspacePath(teacherId);
   if (!filePath) return false;
-  fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
-  const tmpFile = `${filePath}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmpFile, filePath);
+  memoryWorkspaces.set(teacherId, data);
+  try {
+    fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
+    const tmpFile = `${filePath}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpFile, filePath);
+  } catch (err) {
+    console.warn('[DITO Workspace] Disk write skipped, using memory fallback:', err instanceof Error ? err.message : err);
+  }
   return true;
 }
 
 function removeTeacherWorkspace(teacherId: string): void {
+  memoryWorkspaces.delete(teacherId);
   const filePath = getTeacherWorkspacePath(teacherId);
   if (!filePath) return;
   try {
@@ -2348,7 +2429,11 @@ async function startServer(): Promise<void> {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!IS_VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;
