@@ -1,0 +1,6 @@
+{
+  "name": "DITO — Digital Teacher Organizer",
+  "description": "Digital Teacher Organizer: ruang kerja modern untuk guru Bahasa Inggris SMP menyusun perangkat ajar, modul ajar, LKPD, naskah soal, dan analisis butir soal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

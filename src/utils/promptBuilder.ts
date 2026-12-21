@@ -1,0 +1,285 @@
+import type { PromptTemplateType } from '../types';
+
+export interface ModulPromptInput {
+  kelas: string;
+  semester: string;
+  genre: string;
+  topik: string;
+  jumlahPertemuan: number;
+  durasiPerPertemuan: string;
+  materiTerkait?: string;
+  tujuanPembelajaran?: string[];
+  pendekatanPembelajaran?: string;
+  modelPembelajaran?: string;
+  integrasiSsk?: boolean;
+  temaSsk?: string;
+  fokusSsk?: string;
+  rubrikSkill?: string;
+  profilPelajar?: string[];
+  lkpdList?: string[];
+  rencanaPertemuan?: Array<{ pertemuanKe: number; fokusMateri?: string; lkpd?: string }>;
+  catatanTambahan?: string;
+}
+
+export interface SoalPromptInput {
+  jenisAsesmen: string;
+  kelas: string;
+  semester: string;
+  topik: string;
+  jumlahSoal: number;
+  levelKognitif?: string;
+  tipeSoal?: string[];
+  waktuPengerjaan?: string;
+  tujuanPembelajaran?: string[];
+  catatanTambahan?: string;
+}
+
+export interface LkpdPromptInput {
+  kelas: string;
+  semester: string;
+  topik: string;
+  bahasa?: string;
+  jenisAktivitas?: string;
+  tujuanPembelajaran?: string[];
+  catatanTambahan?: string;
+}
+
+export interface PerangkatPromptInput {
+  kelas: string;
+  tahunAjaran?: string;
+  jpPerPekan?: number;
+  fokusBagian?: string;
+  catatanTambahan?: string;
+}
+
+export interface VocabPromptInput {
+  kelas: string;
+  topik: string;
+  cefrLevel?: string;
+  jumlahKosakata?: number;
+  catatanTambahan?: string;
+}
+
+export interface RubrikPromptInput {
+  kelas: string;
+  skill: string;
+  judulTugas: string;
+  skala?: string;
+  catatanTambahan?: string;
+}
+
+export interface EditingPromptInput {
+  kelas: string;
+  jenisDokumen: string;
+  tujuanRevisi: string;
+  drafTeks: string;
+  catatanTambahan?: string;
+}
+
+export function buildModulPrompt(input: ModulPromptInput): string {
+  const tpBlock =
+    input.tujuanPembelajaran && input.tujuanPembelajaran.length > 0
+      ? input.tujuanPembelajaran.map((tp, i) => `   ${i + 1}. ${tp}`).join('\n')
+      : '   (Susun 2–3 Tujuan Pembelajaran yang selaras dengan CP Fase D Bahasa Inggris SMP)';
+
+  const pertemuanBlock =
+    input.rencanaPertemuan && input.rencanaPertemuan.length > 0
+      ? input.rencanaPertemuan
+          .map(
+            (r) =>
+              `   - Pertemuan ${r.pertemuanKe}: Fokus materi "${r.fokusMateri || 'perkaya otomatis'}" | LKPD: "${r.lkpd || 'sesuaikan otomatis'}"`,
+          )
+          .join('\n')
+      : `   - Bagi secara proporsional ke dalam ${input.jumlahPertemuan} pertemuan (${input.durasiPerPertemuan} per pertemuan).`;
+
+  const lkpdBlock =
+    input.lkpdList && input.lkpdList.length > 0
+      ? input.lkpdList.map((l, i) => `   ${i + 1}. ${l}`).join('\n')
+      : '';
+
+  return [
+    'Peran: Anda adalah guru penggerak dan penyusun Modul Ajar MGMP Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
+    '',
+    'Tugas: Buatkan MODUL AJAR Bahasa Inggris lengkap, aplikatif, menarik, dan siap diedit/cetak dengan rincian berikut:',
+    `- Kelas / Semester: Kelas ${input.kelas} / ${input.semester} (Fase D)`,
+    `- Genre Teks: ${input.genre}`,
+    `- Topik Utama: ${input.topik || '[Isi topik utama]'}`,
+    `- Jumlah Pertemuan: ${input.jumlahPertemuan} Pertemuan (${input.durasiPerPertemuan} per pertemuan)`,
+    `- Pendekatan Pembelajaran: ${input.pendekatanPembelajaran || 'Pembelajaran Mendalam (Deep Learning)'}`,
+    `- Model Pembelajaran: ${input.modelPembelajaran || 'Problem Based Learning (PBL)'}`,
+    `- 8 Dimensi Profil Lulusan: ${(input.profilPelajar || ['Penalaran Kritis', 'Kolaborasi', 'Kreativitas', 'Komunikasi']).join(', ')} (jangan gunakan istilah Profil Pelajar Pancasila)`,
+    `- Fokus Rubrik Asesmen: ${input.rubrikSkill || 'Writing'}`,
+    input.integrasiSsk
+      ? `- Integrasi SSK (Sekolah Siaga Kependudukan): YA — Tema "${input.temaSsk || 'Dinamika & Kependudukan Dasar'}"${input.fokusSsk ? ` (Fokus: ${input.fokusSsk})` : ''}`
+      : '- Integrasi SSK: Tidak wajib',
+    '',
+    'Cakupan Materi Terkait yang Lebih Luas:',
+    input.materiTerkait?.trim()
+      ? input.materiTerkait.trim()
+      : 'Perluas materi mencakup kosakata tematik, language features/grammar, contoh teks autentik kontekstual SMP, media visual/audio, dan keterkaitan kehidupan nyata.',
+    '',
+    'Tujuan Pembelajaran (TP) Acuan:',
+    tpBlock,
+    '',
+    'Rincian per Pertemuan:',
+    pertemuanBlock,
+    ...(lkpdBlock ? ['', 'Daftar LKPD yang Digunakan:', lkpdBlock] : []),
+    '',
+    'Format Output yang Diharapkan:',
+    'A. Informasi Umum (Identitas, Kompetensi Awal, Sarana & Prasarana, Target Peserta Didik, 8 Dimensi Profil Lulusan)',
+    'B. Komponen Inti (Tujuan Pembelajaran, Pemahaman Bermakna, Pertanyaan Pemantik' + (input.integrasiSsk ? ', dan Catatan Integrasi SSK' : '') + ')',
+    `C. Skenario Pembelajaran Rinci per Pertemuan (${input.jumlahPertemuan} pertemuan terpisah: Judul, Materi Luas Pertemuan, LKPD yang Digunakan, Pendahuluan, Tabel Kegiatan Inti [Tahap | Alokasi | Aktivitas Guru | Aktivitas Siswa] sesuai sintaks pendekatan, dan Penutup)`,
+    `D. Asesmen Formatif & Sumatif, Tabel Rubrik Analitik ${input.rubrikSkill || 'Writing'} (Skor 4–1 lengkap bobot %), Program Remedial & Pengayaan`,
+    ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+    '',
+    'Sajikan dengan bahasa yang jelas, rapi menggunakan heading & tabel markdown agar mudah saya salin dan edit di Word/Google Docs.',
+  ].join('\n');
+}
+
+export function buildSoalPrompt(input: SoalPromptInput): string {
+  const tpBlock =
+    input.tujuanPembelajaran && input.tujuanPembelajaran.length > 0
+      ? input.tujuanPembelajaran.map((tp, i) => `   ${i + 1}. ${tp}`).join('\n')
+      : '   (Susun indikator dan TP yang sesuai CP Fase D Bahasa Inggris SMP)';
+
+  return [
+    'Peran: Anda adalah penyusun soal asesmen profesional MGMP Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
+    '',
+    'Tugas: Buatkan paket NASKAH SOAL, KISI-KISI, KUNCI JAWABAN, PEMBAHASAN, dan PEDOMAN PENSKORAN dengan ketentuan:',
+    `- Jenis Asesmen: ${input.jenisAsesmen}`,
+    `- Kelas / Semester: Kelas ${input.kelas} / ${input.semester} (Fase D)`,
+    `- Materi / Topik: ${input.topik || '[Isi materi/topik]'}`,
+    `- Jumlah Soal: ${input.jumlahSoal} butir`,
+    `- Tingkat Kognitif / Kesulitan: ${input.levelKognitif || 'Campuran C1–C6 (Proporsional HOTS)'}`,
+    `- Bentuk / Tipe Soal: ${(input.tipeSoal && input.tipeSoal.length > 0 ? input.tipeSoal : ['Pilihan Ganda']).join(', ')}`,
+    `- Alokasi Waktu: ${input.waktuPengerjaan || '60 menit'}`,
+    '',
+    'Tujuan Pembelajaran (TP) yang Diujikan:',
+    tpBlock,
+    '',
+    'Format Output yang Diharapkan:',
+    '1. Identitas Naskah & Petunjuk Umum Pengerjaan',
+    '2. Tabel Kisi-Kisi Soal (No | TP | Materi | Indikator Soal | Level Kognitif | Bentuk Soal | No Soal)',
+    '3. Naskah Soal lengkap dengan stimulus teks Bahasa Inggris autentik (teks bacaan/dialog/pengumuman/infografis yang relevan dengan usia SMP) dan opsi A–D yang jelas (hindari pengecoh asal-asalan)',
+    '4. Tabel Kunci Jawaban, Skor tiap butir, dan Pembahasan singkat dalam Bahasa Indonesia',
+    '5. Pedoman Penskoran & Rumus Nilai Akhir (skala 0–100)',
+    ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+    '',
+    'Pastikan setiap butir soal tidak ambigu, bebas bias, dan rapi dalam format tabel/daftar agar mudah diedit.',
+  ].join('\n');
+}
+
+export function buildLkpdPrompt(input: LkpdPromptInput): string {
+  const tpBlock =
+    input.tujuanPembelajaran && input.tujuanPembelajaran.length > 0
+      ? input.tujuanPembelajaran.map((tp, i) => `   ${i + 1}. ${tp}`).join('\n')
+      : '   (Susun 2–3 Tujuan Belajar yang jelas bagi peserta didik)';
+
+  return [
+    'Peran: Anda adalah perancang bahan ajar dan LKPD kreatif untuk mata pelajaran Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
+    '',
+    'Tugas: Buatkan MATERI AJAR & LKPD (Lembar Kerja Peserta Didik) yang siap cetak & ramah siswa:',
+    `- Kelas / Semester: Kelas ${input.kelas} / ${input.semester} (Fase D)`,
+    `- Topik / Materi: ${input.topik || '[Isi topik/materi]'}`,
+    `- Bahasa Pengantar: ${input.bahasa || 'Bilingual (Inggris - Indonesia)'}`,
+    `- Bentuk Aktivitas Interaktif: ${input.jenisAktivitas || 'Roleplay & Reading Comprehension'}`,
+    '',
+    'Tujuan Belajar / TP Acuan:',
+    tpBlock,
+    '',
+    'Format Output yang Diharapkan:',
+    '1. Identitas LKPD (Nama, Kelas, Tanggal, Tujuan Belajar)',
+    '2. Vocabulary Box (8–12 kosakata kunci dalam tabel: Word | IPA/Pronunciation | Kelas Kata | Arti | Contoh Kalimat)',
+    '3. Grammar / Language Focus (Penjelasan singkat, rumus, dan 3–4 contoh kalimat kontekstual)',
+    '4. Teks Bacaan / Dialog Autentik beserta terjemahan/glosarium singkat',
+    '5. Ice Breaking singkat (2–3 menit, menyenangkan)',
+    '6. 3 Bagian Aktivitas Siswa bertahap (mis. Warm-Up/Vocabulary → Comprehension/Grammar → Roleplay/Creative Task) lengkap ruang jawaban/instruksi',
+    '7. Kunci Jawaban & Panduan Guru di bagian akhir',
+    ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+  ].join('\n');
+}
+
+export function buildPerangkatPrompt(input: PerangkatPromptInput): string {
+  return [
+    'Peran: Anda adalah konsultan kurikulum dan pengurus MGMP Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
+    '',
+    `Tugas: Susun dokumen ${input.fokusBagian || 'CP, ATP, Prota, Promes, Rincian Pekan Efektif & KKTP'} Bahasa Inggris lengkap dengan rincian:`,
+    `- Kelas: Kelas ${input.kelas} (Fase D)`,
+    `- Tahun Ajaran: ${input.tahunAjaran || '2026/2027'}`,
+    `- Alokasi JP per Pekan: ${input.jpPerPekan || 4} JP`,
+    '- Gunakan istilah **8 Dimensi Profil Lulusan** (bukan Profil Pelajar Pancasila).',
+    '',
+    'Format Output yang Diharapkan (gunakan tabel markdown rapi):',
+    '1. Capaian Pembelajaran (CP) per elemen (Menyimak–Berbicara, Membaca–Memirsa, Menulis–Mempresentasikan)',
+    '2. Rincian Pekan Efektif (Semester Ganjil & Genap, tanpa mencampurkan kolom JP yang tidak diperlukan)',
+    '3. Alur Tujuan Pembelajaran (ATP): Kode TP | Semester | Elemen | Tujuan Pembelajaran | Materi Pokok | Dimensi Profil Lulusan | Alokasi JP',
+    '4. Program Tahunan (Prota) dan distribusi Semester (Promes)',
+    '5. Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) dalam bentuk rubrik 4 interval (Perlu Bimbingan, Cukup, Baik, Sangat Baik)',
+    ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+  ].join('\n');
+}
+
+export function buildVocabPrompt(input: VocabPromptInput): string {
+  return [
+    'Peran: Anda adalah penyusun materi leksikal dan tata bahasa Bahasa Inggris SMP.',
+    '',
+    `Tugas: Buatkan Vocabulary & Grammar Bank untuk topik "${input.topik || '[Isi topik]'}" (Kelas ${input.kelas}, Level CEFR ${input.cefrLevel || 'A2'}).`,
+    `- Jumlah kosakata: ${input.jumlahKosakata || 15} kata/frasa utama.`,
+    '- Format output:',
+    '  1. Tabel Kosakata (Word | IPA | Part of Speech | Synonym | Arti Bahasa Indonesia | Contoh Kalimat SMP)',
+    '  2. Catatan Grammar Terkait (fungsi, pola kalimat, contoh, dan kesalahan umum siswa Indonesia)',
+    '  3. Daftar 6–10 Collocations / Ungkapan Sehari-hari yang berguna untuk Speaking & Writing',
+    ...(input.catatanTambahan?.trim() ? ['', `Catatan Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+  ].join('\n');
+}
+
+export function buildRubrikPrompt(input: RubrikPromptInput): string {
+  return [
+    'Peran: Anda adalah evaluator asesmen Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
+    '',
+    'Tugas: Buatkan Rubrik Penilaian Analitik dan contoh kalimat umpan balik siswa (feedback bank):',
+    `- Kelas: Kelas ${input.kelas}`,
+    `- Keterampilan (Skill): ${input.skill}`,
+    `- Judul Tugas / Proyek: ${input.judulTugas || '[Isi judul tugas]'}`,
+    `- Skala Penilaian: ${input.skala || '1–4 (Sangat Baik, Baik, Cukup, Perlu Bimbingan)'}`,
+    '',
+    'Format output:',
+    '1. Tabel Rubrik Analitik lengkap bobot persen (%) dan deskriptor perilaku terukur di setiap level skor',
+    '2. Rumus konversi nilai akhir (0–100) & kriteria predikat',
+    '3. Contoh 4–6 kalimat umpan balik konstruktif dalam Bahasa Inggris + terjemahan Bahasa Indonesia (kategori: Sangat Baik, Berkembang, Perlu Pendampingan)',
+    ...(input.catatanTambahan?.trim() ? ['', `Catatan Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+  ].join('\n');
+}
+
+export function buildEditingPrompt(input: EditingPromptInput): string {
+  return [
+    'Peran: Anda adalah editor profesional perangkat ajar Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
+    '',
+    `Tugas: Tolong REVISI dan SEMPURNAKAN draf "${input.jenisDokumen}" untuk Kelas ${input.kelas} di bawah ini.`,
+    `- Tujuan Revisi Utama: ${input.tujuanRevisi || 'Perbaiki tata bahasa, kejelasan instruksi, dan sesuaikan dengan tingkat kemampuan siswa SMP.'}`,
+    ...(input.catatanTambahan?.trim() ? [`- Catatan Tambahan: ${input.catatanTambahan.trim()}`] : []),
+    '',
+    'Permintaan Output:',
+    '1. Tampilkan versi hasil revisi yang rapi dan siap digunakan/dicetak.',
+    '2. Di bagian paling bawah, buat daftar singkat "Ringkasan Perubahan" agar saya tahu bagian apa saja yang diperbaiki.',
+    '',
+    '--- MULAI DRAF ASLI ---',
+    input.drafTeks?.trim() || '[Tempel hasil Modul Ajar / Soal / LKPD / teks Anda di sini]',
+    '--- AKHIR DRAF ASLI ---',
+  ].join('\n');
+}
+
+export const PROMPT_TYPE_META: Array<{
+  id: PromptTemplateType;
+  label: string;
+  desc: string;
+  color: string;
+}> = [
+  { id: 'modul', label: 'Modul Ajar', desc: 'Multi-pertemuan, Pembelajaran Mendalam / STEM, SSK & LKPD', color: 'from-indigo-500 to-violet-600' },
+  { id: 'soal', label: 'Soal & Kisi-Kisi', desc: 'PG, Esai, HOTS, stimulus teks, kunci & penskoran', color: 'from-cyan-500 to-sky-600' },
+  { id: 'lkpd', label: 'Materi & LKPD', desc: 'Kosakata, grammar, bacaan & lembar kerja interaktif', color: 'from-orange-500 to-amber-500' },
+  { id: 'perangkat', label: 'Perangkat Tahunan', desc: 'CP, ATP, Prota, Promes, Pekan Efektif & KKTP', color: 'from-emerald-500 to-teal-600' },
+  { id: 'vocab', label: 'Vocab & Grammar', desc: 'Daftar kosakata CEFR, kolokasi & contoh kalimat', color: 'from-yellow-400 to-amber-500' },
+  { id: 'rubrik', label: 'Rubrik & Feedback', desc: 'Rubrik analitik Speaking/Writing & komentar siswa', color: 'from-rose-500 to-pink-600' },
+  { id: 'editing', label: 'Revisi / Edit Draf', desc: 'Sempurnakan hasil generate lama sesuai kebutuhan', color: 'from-fuchsia-500 to-purple-600' },
+];

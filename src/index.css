@@ -1,0 +1,306 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html, body {
+    font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #f8fafc;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Official A4 Paper Sheet Styles */
+.a4-sheet {
+  width: 100%;
+  max-width: 210mm;
+  min-height: 297mm;
+  background: #ffffff;
+  color: #111827;
+  margin-left: auto;
+  margin-right: auto;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 8px 24px rgba(15, 23, 42, 0.06);
+  border: 1px solid #e2e8f0;
+  font-family: var(--font-serif);
+}
+
+.a4-cover-sheet {
+  width: 100%;
+  max-width: 210mm;
+  aspect-ratio: 210 / 297;
+  background: #ffffff;
+  margin-left: auto;
+  margin-right: auto;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+  position: relative;
+}
+
+.kop-border-double {
+  border-bottom: 3.5px double #0f172a;
+}
+
+/* Print Styles for crisp A4 PDF export */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-container {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+
+  .a4-sheet {
+    max-width: none !important;
+    width: 100% !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .a4-cover-sheet {
+    max-width: none !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    page-break-after: avoid;
+  }
+
+  body.printing-cover {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.printing-cover .a4-cover-sheet {
+    width: 100vw !important;
+    height: 100vh !important;
+    aspect-ratio: auto !important;
+  }
+
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr, .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-page-break {
+    break-before: page !important;
+    page-break-before: always !important;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+/* Editable cells inside printed/preview tables */
+.doc-editable {
+  outline: none;
+  border-radius: 2px;
+  transition: background-color 150ms ease;
+}
+
+.doc-editable:hover {
+  background-color: rgba(245, 158, 11, 0.08);
+}
+
+.doc-editable:focus {
+  background-color: rgba(254, 243, 199, 0.65);
+  box-shadow: inset 0 0 0 1px #d97706;
+}
+
+@media print {
+  .doc-editable:hover, .doc-editable:focus {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+}
+
+/* Mascot & Welcome Overlay Animations */
+@keyframes mascot-wave {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-8px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(3deg);
+  }
+  75% {
+    transform: translateY(-6px) rotate(-2deg);
+  }
+}
+
+@keyframes mascot-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes bubble-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes overlay-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes progress-shrink {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-mascot-wave {
+  animation: mascot-wave 1.8s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.animate-mascot-float {
+  animation: mascot-float 3.2s ease-in-out infinite;
+}
+
+.animate-bubble-pop {
+  animation: bubble-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-overlay-fade {
+  animation: overlay-fade 220ms ease-out forwards;
+}
+
+.animate-progress-shrink {
+  animation: progress-shrink linear forwards;
+}
+
+/* Interactive Game Builder Animations */
+@keyframes game-pop {
+  0% {
+    transform: scale(0.96);
+  }
+  45% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes game-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes game-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-game-pop {
+  animation: game-pop 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-game-shake {
+  animation: game-shake 360ms ease-in-out;
+}
+
+.animate-game-fade-up {
+  animation: game-fade-up 260ms ease-out;
+}
+
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
