@@ -16,9 +16,13 @@ const PORT = Number(process.env.PORT || 3000);
 const MODEL = 'gemini-helium';
 
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY belum dikonfigurasi pada server (Settings > Secrets).');
+    throw new Error(
+      IS_VERCEL
+        ? 'GEMINI_API_KEY belum dikonfigurasi di Vercel. Buka Settings > Environment Variables, tambahkan GEMINI_API_KEY (Production), lalu lakukan Redeploy.'
+        : 'GEMINI_API_KEY belum dikonfigurasi pada server (Settings > Secrets).',
+    );
   }
   return new GoogleGenAI({
     apiKey,
@@ -74,7 +78,9 @@ function sendApiError(res: Response, err: unknown): void {
   let userMessage = message;
   if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
     status = 403;
-    userMessage = 'API Key Gemini tidak valid atau belum memiliki izin. Periksa panel Settings > Secrets.';
+    userMessage = IS_VERCEL
+      ? 'API Key Gemini tidak valid atau belum memiliki izin. Periksa nilai GEMINI_API_KEY di Vercel Settings > Environment Variables lalu Redeploy.'
+      : 'API Key Gemini tidak valid atau belum memiliki izin. Periksa panel Settings > Secrets.';
   } else if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
     status = 429;
     userMessage = 'Kuota permintaan Gemini API sedang penuh. Tunggu beberapa saat lalu coba lagi.';
