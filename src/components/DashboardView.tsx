@@ -18,7 +18,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { NavRoute, SavedDocument, SchoolProfile } from '../types';
-import { MASCOT_IMAGE_URL, getGreetingName, type TeacherAccount } from '../data/teachersData';
+import { MASCOT_IMAGE_URL, getGreetingName, type TeacherAccount } from '../utils/teachersData';
 
 const CATEGORY_LABEL: Record<SavedDocument['category'], string> = {
   perangkat: 'Perangkat Ajar',

@@ -17,7 +17,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import type { NavRoute, SchoolProfile } from '../types';
-import { MASCOT_IMAGE_URL, type TeacherAccount } from '../data/teachersData';
+import { MASCOT_IMAGE_URL, type TeacherAccount } from '../utils/teachersData';
 
 interface NavItem {
   id: NavRoute;

@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Search, Download, FolderUp, Trash2, Copy, FolderOpen } from 'lucide-react';
 import type { DocCategory, SavedDocument } from '../types';
-import { MASCOT_IMAGE_URL } from '../data/teachersData';
+import { MASCOT_IMAGE_URL } from '../utils/teachersData';
 
 const LABEL: Record<DocCategory, string> = {
   perangkat: 'Perangkat Ajar',

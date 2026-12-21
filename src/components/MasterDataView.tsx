@@ -28,7 +28,7 @@ import {
   deriveNickname,
   getGreetingName,
   type TeacherAccount,
-} from '../data/teachersData';
+} from '../utils/teachersData';
 import {
   changeAdminPassword,
   claimAdminPassword,

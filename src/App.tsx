@@ -34,7 +34,7 @@ import { WelcomeMascotOverlay } from './components/WelcomeMascotOverlay';
 import { MasterDataView } from './components/MasterDataView';
 import { PromptGeneratorView } from './components/PromptGeneratorView';
 import { InteractiveGameBuilderView } from './components/InteractiveGameBuilderView';
-import type { TeacherAccount } from './data/teachersData';
+import type { TeacherAccount } from './utils/teachersData';
 import {
   fetchTeacherWorkspace,
   logoutAdmin,

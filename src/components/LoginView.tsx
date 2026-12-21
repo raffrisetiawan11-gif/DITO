@@ -16,7 +16,7 @@ import {
   MASCOT_IMAGE_URL,
   type PublicTeacherSummary,
   type TeacherAccount,
-} from '../data/teachersData';
+} from '../utils/teachersData';
 import {
   claimAdminPassword,
   fetchAdminStatus,

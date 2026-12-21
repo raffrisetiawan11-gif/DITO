@@ -1,4 +1,4 @@
-import type { PublicTeacherSummary, TeacherAccount } from '../data/teachersData';
+import type { PublicTeacherSummary, TeacherAccount } from './teachersData';
 
 export interface AdminStatusResponse {
   configured: boolean;

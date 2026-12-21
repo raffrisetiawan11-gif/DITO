@@ -40,7 +40,7 @@ import type {
   SavedDocument,
   ScrambleWordItem,
 } from '../types';
-import { MASCOT_IMAGE_URL, type TeacherAccount } from '../data/teachersData';
+import { MASCOT_IMAGE_URL, type TeacherAccount } from '../utils/teachersData';
 import { GameMasterChat } from './GameMasterChat';
 import { CustomGameModal, getCustomGameTypeMeta } from './CustomGameModal';
 

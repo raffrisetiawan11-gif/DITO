@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Sparkles, Save, Play, AlertCircle, UserCheck } from 'lucide-react';
 import type { CustomGameData, CustomGameKind } from '../types';
-import type { TeacherAccount } from '../data/teachersData';
+import type { TeacherAccount } from '../utils/teachersData';
 
 export const CUSTOM_GAME_TYPE_OPTIONS: Array<{
   value: CustomGameKind;

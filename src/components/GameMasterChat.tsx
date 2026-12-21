@@ -21,7 +21,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import type { CustomGameData } from '../types';
-import { MASCOT_IMAGE_URL } from '../data/teachersData';
+import { MASCOT_IMAGE_URL } from '../utils/teachersData';
 
 export type GameMasterMode =
   | 'menu'

@@ -4,7 +4,7 @@ import {
   MASCOT_IMAGE_URL,
   buildWelcomeGreeting,
   type TeacherAccount,
-} from '../data/teachersData';
+} from '../utils/teachersData';
 import { isSpeechSupported, speakEnglishText, stopSpeech } from '../utils/speech';
 
 interface WelcomeMascotOverlayProps {
