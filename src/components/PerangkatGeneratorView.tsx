@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useDocumentAutoSave } from '../utils/useAutoSave';
 import {
   Loader2,
   Sparkles,
@@ -541,6 +542,15 @@ export function PerangkatGeneratorView({
     if (!data) return;
     persistData(data, 'Perubahan berhasil disimpan.');
   };
+
+  useDocumentAutoSave(
+    Boolean(data),
+    data ? `${docId || 'new'}::${JSON.stringify(data)}` : null,
+    () => {
+      if (data) persistData(data, 'Tersimpan otomatis.');
+    },
+    800,
+  );
 
   const syncDerivedFromAtp = (nextAtp: PerangkatATP[], prevData: PerangkatData): PerangkatData => {
     const sortedProta = nextAtp.map((a, idx) => ({

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDocumentAutoSave } from '../utils/useAutoSave';
 import { Loader2, Sparkles, AlertCircle, Eye, EyeOff, PenLine, Copy } from 'lucide-react';
 import type { LkpdData, SavedDocument, SchoolProfile } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
@@ -138,6 +139,29 @@ export function LkpdGeneratorView({
     setSavedMsg('Perubahan berhasil disimpan.');
     setTimeout(() => setSavedMsg(''), 2500);
   };
+
+  useDocumentAutoSave(
+    Boolean(data),
+    data ? `${docId || 'new'}::${JSON.stringify(data)}` : null,
+    () => {
+      if (!data) return;
+      const id = docId || `lkpd_${Date.now()}`;
+      setDocId(id);
+      onSaveDocument({
+        id,
+        category: 'lkpd',
+        title: data.judul || `LKPD — ${data.topik}`,
+        subtitle: `${data.bahasa} · ${data.vocabulary.length} kosakata`,
+        kelas: data.kelas,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        data,
+      });
+      setSavedMsg('Tersimpan otomatis.');
+      setTimeout(() => setSavedMsg(''), 2200);
+    },
+    800,
+  );
 
   const buildWordBody = (d: LkpdData) => `
     <h2 style="text-align:center;margin-bottom:2px;">LEMBAR KERJA PESERTA DIDIK (LKPD)</h2>

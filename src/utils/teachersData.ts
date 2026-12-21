@@ -12,6 +12,8 @@ export interface PublicTeacherSummary {
 
 export interface TeacherAccount extends PublicTeacherSummary {
   password?: string;
+  googleEmail?: string;
+  ownerUid?: string;
   createdAt?: string;
   updatedAt?: string;
 }

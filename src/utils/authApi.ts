@@ -182,12 +182,14 @@ export async function fetchTeacherWorkspace(
 export async function saveTeacherWorkspace(
   authToken: string,
   payload: TeacherWorkspacePayload,
+  fetchOptions?: { keepalive?: boolean },
 ): Promise<string | undefined> {
   const data = await requestJson<{ ok: boolean; updatedAt?: string }>(
     '/api/workspace',
     {
       method: 'PUT',
       body: JSON.stringify(payload),
+      keepalive: fetchOptions?.keepalive,
     },
     authToken,
   );

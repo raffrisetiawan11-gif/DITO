@@ -1,0 +1,271 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() && request.auth.token.email == 'raffri.setiawan11@guru.smp.belajar.id';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidOptionalString(data, 'displayName', 150)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminAuthSetting(data) {
+      return data.keys().hasAll(['passcodeHash', 'passcodeSalt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['passcodeHash', 'passcodeSalt', 'updatedByEmail', 'createdAt', 'updatedAt'])
+        && data.passcodeHash is string && data.passcodeHash.size() >= 32 && data.passcodeHash.size() <= 256
+        && data.passcodeSalt is string && data.passcodeSalt.size() >= 16 && data.passcodeSalt.size() <= 128
+        && isValidOptionalString(data, 'updatedByEmail', 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherAccount(data) {
+      return data.keys().hasAll(['id', 'username', 'fullName', 'school', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'username', 'fullName', 'nickname', 'school',
+          'googleEmail', 'ownerUid', 'isActive', 'passwordHash', 'passwordSalt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id.size() >= 4 && data.id.size() <= 80
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 40
+        && data.username.matches('^[a-z0-9._-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 150
+        && isValidOptionalString(data, 'nickname', 60)
+        && data.school is string && data.school.size() >= 2 && data.school.size() <= 150
+        && isValidOptionalString(data, 'googleEmail', 200)
+        && isValidOptionalString(data, 'ownerUid', 128)
+        && data.isActive is bool
+        && isValidOptionalString(data, 'passwordHash', 256)
+        && isValidOptionalString(data, 'passwordSalt', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceState(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerUid', 'role', 'profile', 'coverConfig',
+          'analysisDataset', 'rubricRecords', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerUid', 'role', 'profile', 'coverConfig',
+          'analysisDataset', 'rubricRecords', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId) && data.ownerId.size() >= 4
+        && isValidId(data.ownerUid)
+        && data.role in ['admin', 'teacher']
+        && data.profile is map
+        && data.coverConfig is map
+        && data.analysisDataset is map
+        && data.rubricRecords is list && data.rubricRecords.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedDoc(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'ownerUid', 'category', 'title', 'data', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'ownerUid', 'category', 'title', 'subtitle', 'kelas', 'data', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id.size() >= 2
+        && isValidId(data.ownerId) && data.ownerId.size() >= 4
+        && isValidId(data.ownerUid)
+        && data.category in ['perangkat', 'modul', 'lkpd', 'soal', 'vocab', 'prompt', 'game']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && isValidOptionalString(data, 'subtitle', 400)
+        && isValidOptionalString(data, 'kelas', 40)
+        && data.data is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn() && (
+        workspaceId == 'user_' + request.auth.uid ||
+        (exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+          get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid) ||
+        (exists(/databases/$(database)/documents/teachers/$(workspaceId)) &&
+          get(/databases/$(database)/documents/teachers/$(workspaceId)).data.ownerUid == request.auth.uid)
+      );
+    }
+
+    // ---- /admins/{uid} ----
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if isValidId(uid) && isBootstrapAdmin() && uid != request.auth.uid;
+    }
+
+    // ---- /settings/{settingId} (Admin-only, e.g. adminAuth passcode hash) ----
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(settingId) && settingId == 'adminAuth' && isAdmin()
+        && isValidAdminAuthSetting(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && settingId == 'adminAuth' && isAdmin()
+        && isValidAdminAuthSetting(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['passcodeHash', 'passcodeSalt', 'updatedByEmail', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---- /teachers/{teacherId} ----
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId) && isSignedIn() && (
+        isAdmin() ||
+        (resource != null && (
+          existing().ownerUid == request.auth.uid ||
+          (existing().googleEmail is string && existing().googleEmail != '' && existing().googleEmail == request.auth.token.email)
+        ))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerUid == request.auth.uid ||
+        (resource.data.googleEmail is string && resource.data.googleEmail != '' && resource.data.googleEmail == request.auth.token.email)
+      );
+      allow create: if isValidId(teacherId) && isAdmin()
+        && isValidTeacherAccount(incoming())
+        && incoming().id == teacherId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(teacherId) && isSignedIn()
+        && isValidTeacherAccount(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'fullName', 'nickname', 'school', 'googleEmail',
+            'ownerUid', 'isActive', 'passwordHash', 'passwordSalt', 'updatedAt'
+          ])) ||
+          (existing().googleEmail is string && existing().googleEmail != ''
+            && existing().googleEmail == request.auth.token.email
+            && existing().isActive == true
+            && (!('ownerUid' in existing()) || existing().ownerUid == '' || existing().ownerUid == request.auth.uid)
+            && incoming().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'updatedAt']))
+        );
+      allow delete: if isValidId(teacherId) && isAdmin();
+    }
+
+    // ---- /workspaces/{workspaceId} ----
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isSignedIn() && (
+        isAdmin() ||
+        (resource != null && existing().ownerUid == request.auth.uid) ||
+        isWorkspaceOwner(workspaceId)
+      );
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(workspaceId) && isSignedIn()
+        && isValidWorkspaceState(incoming())
+        && incoming().ownerId == workspaceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && (workspaceId == 'admin_workspace' || incoming().role == 'admin')) ||
+          (incoming().role == 'teacher'
+            && incoming().ownerUid == request.auth.uid
+            && (
+              workspaceId == 'user_' + request.auth.uid ||
+              (exists(/databases/$(database)/documents/teachers/$(workspaceId))
+                && get(/databases/$(database)/documents/teachers/$(workspaceId)).data.ownerUid == request.auth.uid
+                && get(/databases/$(database)/documents/teachers/$(workspaceId)).data.isActive == true)
+            ))
+        );
+      allow update: if isValidId(workspaceId) && isSignedIn()
+        && isValidWorkspaceState(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'profile', 'coverConfig', 'analysisDataset', 'rubricRecords', 'updatedAt'
+        ])
+        && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow delete: if isValidId(workspaceId) && isAdmin();
+
+      // ---- /workspaces/{workspaceId}/documents/{docId} ----
+      match /documents/{docId} {
+        allow get: if isValidId(workspaceId) && isValidId(docId) && isSignedIn() && (
+          isAdmin() || isWorkspaceOwner(workspaceId)
+        );
+        allow list: if isSignedIn() && (
+          isAdmin() || resource.data.ownerUid == request.auth.uid
+        );
+        allow create: if isValidId(workspaceId) && isValidId(docId) && isSignedIn()
+          && isValidSavedDoc(incoming())
+          && incoming().id == docId
+          && incoming().ownerId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (incoming().ownerUid == request.auth.uid && isWorkspaceOwner(workspaceId)));
+        allow update: if isValidId(workspaceId) && isValidId(docId) && isSignedIn()
+          && isValidSavedDoc(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'title', 'subtitle', 'kelas', 'data', 'updatedAt'
+          ])
+          && (isAdmin() || (existing().ownerUid == request.auth.uid && isWorkspaceOwner(workspaceId)));
+        allow delete: if isValidId(workspaceId) && isValidId(docId) && isSignedIn() && (
+          isAdmin() || (existing().ownerUid == request.auth.uid && isWorkspaceOwner(workspaceId))
+        );
+      }
+    }
+  }
+}

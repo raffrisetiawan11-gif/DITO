@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Sparkles, Plus, Trash2, FileSpreadsheet, Printer, AlertCircle } from 'lucide-react';
+import { Loader2, Sparkles, Plus, Trash2, FileSpreadsheet, Printer, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useDocumentAutoSave } from '../utils/useAutoSave';
 import type { RubricRecord, SavedDocument, SchoolProfile, VocabBankData } from '../types';
 import { DocActionBar } from './DocActionBar';
 import { Letterhead, SignatureBlock } from './Letterhead';
@@ -67,13 +68,45 @@ export function PenunjangView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [vocabData, setVocabData] = useState<VocabBankData | null>(null);
+  const [vocabDocId, setVocabDocId] = useState<string | null>(null);
+  const [vocabSavedMsg, setVocabSavedMsg] = useState('');
+  const [rubricSavedMsg, setRubricSavedMsg] = useState('');
 
   useEffect(() => {
     if (initialVocabDoc && initialVocabDoc.category === 'vocab') {
       setVocabData(initialVocabDoc.data as VocabBankData);
+      setVocabDocId(initialVocabDoc.id);
       setSubTab('vocab');
     }
   }, [initialVocabDoc]);
+
+  const persistVocabDoc = (next: VocabBankData, msg?: string) => {
+    const id = vocabDocId || `vocab_${Date.now()}`;
+    setVocabDocId(id);
+    onSaveDocument({
+      id,
+      category: 'vocab',
+      title: `Vocab & Grammar Bank — ${next.topik}`,
+      subtitle: `CEFR ${next.cefrLevel} · ${next.vocabulary.length} kata`,
+      kelas: next.kelas,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      data: next,
+    });
+    if (msg) {
+      setVocabSavedMsg(msg);
+      window.setTimeout(() => setVocabSavedMsg(''), 2400);
+    }
+  };
+
+  useDocumentAutoSave(
+    Boolean(vocabData),
+    vocabData ? `${vocabDocId || 'new'}::${JSON.stringify(vocabData)}` : null,
+    () => {
+      if (vocabData) persistVocabDoc(vocabData, 'Tersimpan otomatis.');
+    },
+    800,
+  );
 
   const criteria = skill === 'Speaking' ? SPEAKING_CRITERIA : WRITING_CRITERIA;
   const finalScore = Math.round(
@@ -98,6 +131,8 @@ export function PenunjangView({
     onChangeRecords([record, ...records]);
     setStudentName('');
     setNotes('');
+    setRubricSavedMsg(`Skor "${record.studentName}" berhasil disimpan (${record.finalScore}).`);
+    window.setTimeout(() => setRubricSavedMsg(''), 2800);
   };
 
   const handleExportRecords = () => {
@@ -121,9 +156,11 @@ export function PenunjangView({
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error || 'Gagal membuat bank kosakata.');
       const generated = payload.data as VocabBankData;
+      const newId = `vocab_${Date.now()}`;
       setVocabData(generated);
+      setVocabDocId(newId);
       onSaveDocument({
-        id: `vocab_${Date.now()}`,
+        id: newId,
         category: 'vocab',
         title: `Vocab & Grammar Bank — ${generated.topik}`,
         subtitle: `CEFR ${generated.cefrLevel} · ${generated.vocabulary.length} kata`,
@@ -132,6 +169,8 @@ export function PenunjangView({
         updatedAt: new Date().toISOString(),
         data: generated,
       });
+      setVocabSavedMsg('Tersimpan otomatis ke arsip akun Anda.');
+      window.setTimeout(() => setVocabSavedMsg(''), 2600);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan jaringan.');
     } finally {
@@ -287,6 +326,12 @@ export function PenunjangView({
                 Simpan Skor Siswa
               </button>
             </div>
+            {rubricSavedMsg && (
+              <div className="flex items-center gap-2 px-3.5 py-2 rounded-md border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>{rubricSavedMsg}</span>
+              </div>
+            )}
           </form>
 
           {/* Saved Rubric Records */}
@@ -420,6 +465,8 @@ export function PenunjangView({
           {vocabData && (
             <div className="a4-sheet p-6 sm:p-10 print-container">
               <DocActionBar
+                onSave={() => persistVocabDoc(vocabData, 'Perubahan berhasil disimpan.')}
+                savedLabel={vocabSavedMsg || undefined}
                 onCopy={async () => {
                   await copyPlainText(
                     vocabData.vocabulary

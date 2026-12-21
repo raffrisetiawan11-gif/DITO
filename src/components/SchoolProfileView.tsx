@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload, Trash2, Download, FolderUp, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Upload, Trash2, Download, FolderUp, CheckCircle2, AlertCircle, Save } from 'lucide-react';
 import type { SchoolProfile } from '../types';
 import { compressImageToBase64 } from '../utils/storage';
 import { Letterhead } from './Letterhead';
@@ -7,6 +7,7 @@ import { Letterhead } from './Letterhead';
 interface SchoolProfileViewProps {
   profile: SchoolProfile;
   onChange: (next: SchoolProfile) => void;
+  onForceSave?: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => Promise<void>;
   onResetProfile: () => void;
@@ -15,6 +16,7 @@ interface SchoolProfileViewProps {
 export function SchoolProfileView({
   profile,
   onChange,
+  onForceSave,
   onExportBackup,
   onImportBackup,
   onResetProfile,
@@ -76,6 +78,20 @@ export function SchoolProfileView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onForceSave && (
+            <button
+              type="button"
+              onClick={() => {
+                onForceSave();
+                setNotice({ type: 'ok', text: 'Profil sekolah & kop surat berhasil disimpan.' });
+                setTimeout(() => setNotice(null), 2600);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Simpan Profil
+            </button>
+          )}
           <button
             type="button"
             onClick={onExportBackup}

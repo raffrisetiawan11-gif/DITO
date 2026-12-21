@@ -25,13 +25,26 @@ import {
   loginTeacher,
 } from '../utils/authApi';
 import { unlockSpeech } from '../utils/speech';
+import {
+  checkIsFirebaseAdmin,
+  signInWithGooglePopup,
+  signOutFirebase,
+} from '../lib/firebase';
+import { findLinkedTeacherForUser } from '../utils/cloudStore';
 
 interface LoginViewProps {
   onLoginSuccess: (token: string, teacher: TeacherAccount) => void;
   onAdminLoginSuccess: (adminToken: string) => void;
+  onCloudTeacherLogin?: (uid: string, teacher: TeacherAccount) => void;
+  onCloudAdminLogin?: (uid: string, email: string, displayName: string) => void;
 }
 
-export function LoginView({ onLoginSuccess, onAdminLoginSuccess }: LoginViewProps) {
+export function LoginView({
+  onLoginSuccess,
+  onAdminLoginSuccess,
+  onCloudTeacherLogin,
+  onCloudAdminLogin,
+}: LoginViewProps) {
   const [accountTab, setAccountTab] = useState<'teacher' | 'admin'>('teacher');
 
   // Teacher login state
@@ -52,6 +65,7 @@ export function LoginView({ onLoginSuccess, onAdminLoginSuccess }: LoginViewProp
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [adminError, setAdminError] = useState('');
   const [adminSubmitting, setAdminSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -130,6 +144,72 @@ export function LoginView({ onLoginSuccess, onAdminLoginSuccess }: LoginViewProp
       );
     } finally {
       setAdminSubmitting(false);
+    }
+  };
+
+  const handleGoogleTeacherLogin = async () => {
+    unlockSpeech();
+    setError('');
+    setGoogleSubmitting(true);
+    try {
+      const cred = await signInWithGooglePopup();
+      const user = cred.user;
+      if (!user.emailVerified) {
+        await signOutFirebase();
+        throw new Error('Email Google Anda belum terverifikasi.');
+      }
+      const linked = await findLinkedTeacherForUser(user.uid, user.email || '');
+      if (linked && !linked.isActive) {
+        await signOutFirebase();
+        throw new Error('Akun guru ini sedang dinonaktifkan oleh admin.');
+      }
+      const account: TeacherAccount = linked || {
+        id: `user_${user.uid}`,
+        username: (user.email || 'guru').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 40),
+        fullName: user.displayName || user.email || 'Guru Bahasa Inggris',
+        nickname: (user.displayName || '').split(' ')[0] || 'Teacher',
+        school: 'SMP Bahasa Inggris',
+        googleEmail: (user.email || '').toLowerCase(),
+        ownerUid: user.uid,
+        isActive: true,
+      };
+      onCloudTeacherLogin?.(user.uid, account);
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal masuk dengan Google. Silakan coba lagi.',
+      );
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  };
+
+  const handleGoogleAdminLogin = async () => {
+    unlockSpeech();
+    setAdminError('');
+    setGoogleSubmitting(true);
+    try {
+      const cred = await signInWithGooglePopup();
+      const user = cred.user;
+      if (!user.emailVerified) {
+        await signOutFirebase();
+        throw new Error('Email Google Anda belum terverifikasi.');
+      }
+      const allowed = await checkIsFirebaseAdmin();
+      if (!allowed) {
+        await signOutFirebase();
+        throw new Error('Akun Google ini bukan Admin DITO. Gunakan email Admin terdaftar.');
+      }
+      onCloudAdminLogin?.(user.uid, user.email || '', user.displayName || 'Administrator DITO');
+    } catch (err) {
+      setAdminError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal masuk sebagai Admin dengan Google.',
+      );
+    } finally {
+      setGoogleSubmitting(false);
     }
   };
 
@@ -235,6 +315,29 @@ export function LoginView({ onLoginSuccess, onAdminLoginSuccess }: LoginViewProp
                   Setiap akun guru memiliki arsip dan penyimpanan perangkat ajar tersendiri.
                 </p>
               </div>
+
+              {onCloudTeacherLogin && (
+                <div className="mb-4 space-y-3">
+                  <button
+                    type="button"
+                    disabled={googleSubmitting || submitting}
+                    onClick={() => void handleGoogleTeacherLogin()}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold rounded-lg border-2 border-[#0f1f4b] bg-white text-[#0f1f4b] hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {googleSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <UserCheck className="w-4 h-4" />
+                    )}
+                    {googleSubmitting ? 'Menghubungkan...' : 'Masuk dengan Google (Sinkron Semua Perangkat)'}
+                  </button>
+                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                    <span className="h-px flex-1 bg-slate-200" />
+                    <span>atau login username &amp; password</span>
+                    <span className="h-px flex-1 bg-slate-200" />
+                  </div>
+                </div>
+              )}
 
               <form onSubmit={handleTeacherSubmit} className="space-y-4">
                 <label className="block">
@@ -364,6 +467,32 @@ export function LoginView({ onLoginSuccess, onAdminLoginSuccess }: LoginViewProp
                     : 'Akun Admin dapat menggunakan seluruh fitur perangkat ajar DITO sekaligus mengelola Master Data Guru.'}
                 </p>
               </div>
+
+              {onCloudAdminLogin && (
+                <div className="mb-4 space-y-3">
+                  <button
+                    type="button"
+                    disabled={googleSubmitting || adminSubmitting}
+                    onClick={() => void handleGoogleAdminLogin()}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-semibold rounded-lg bg-[#0f1f4b] text-amber-200 hover:bg-[#19306e] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {googleSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4" />
+                    )}
+                    {googleSubmitting ? 'Memverifikasi Google...' : 'Masuk dengan Google (Admin Cloud — Sinkron)'}
+                  </button>
+                  <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-1.5 leading-relaxed">
+                    Disarankan: login Admin dengan Google agar <strong>password admin, data akun guru, dan arsip</strong> tersimpan permanen di Cloud Firestore &amp; terbaca di semua perangkat.
+                  </p>
+                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                    <span className="h-px flex-1 bg-slate-200" />
+                    <span>atau password server lokal</span>
+                    <span className="h-px flex-1 bg-slate-200" />
+                  </div>
+                </div>
+              )}
 
               {adminConfigured === null ? (
                 <div className="py-8 flex items-center justify-center gap-2 text-sm text-slate-500">

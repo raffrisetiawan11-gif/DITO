@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useDocumentAutoSave } from '../utils/useAutoSave';
 import {
   Loader2,
   Sparkles,
@@ -499,6 +500,30 @@ export function ModulAjarView({
     setSavedMsg('Perubahan berhasil disimpan.');
     setTimeout(() => setSavedMsg(''), 2500);
   };
+
+  useDocumentAutoSave(
+    Boolean(data),
+    data ? `${docId || 'new'}::${JSON.stringify(data)}` : null,
+    () => {
+      if (!data) return;
+      const id = docId || `modul_${Date.now()}`;
+      setDocId(id);
+      const totalMeeting = data.pertemuanList?.length || data.jumlahPertemuan || 1;
+      onSaveDocument({
+        id,
+        category: 'modul',
+        title: data.judul || `Modul Ajar ${data.genre}`,
+        subtitle: `${totalMeeting} Pertemuan · ${data.genre} · ${data.modelPembelajaran}`,
+        kelas: data.kelas,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        data,
+      });
+      setSavedMsg('Tersimpan otomatis.');
+      setTimeout(() => setSavedMsg(''), 2200);
+    },
+    800,
+  );
 
   const updateMeetingField = (
     mIdx: number,

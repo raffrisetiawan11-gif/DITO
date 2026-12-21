@@ -1,0 +1,107 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Allowlisted administrator UID for DITO.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "AdminAuthSetting": {
+      "title": "AdminAuthSetting",
+      "description": "Hashed DITO admin passcode stored securely for cross-device verification (admin-only access).",
+      "type": "object",
+      "properties": {
+        "passcodeHash": { "type": "string", "minLength": 32, "maxLength": 256 },
+        "passcodeSalt": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "updatedByEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["passcodeHash", "passcodeSalt", "createdAt", "updatedAt"]
+    },
+    "TeacherAccount": {
+      "title": "TeacherAccount",
+      "description": "Teacher account record managed by Admin in Master Data, with optional Google email linkage for cross-device cloud sync.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-z0-9._-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nickname": { "type": "string", "maxLength": 60 },
+        "school": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "googleEmail": { "type": "string", "maxLength": 200 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "passwordSalt": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "username", "fullName", "school", "isActive", "createdAt", "updatedAt"]
+    },
+    "WorkspaceState": {
+      "title": "WorkspaceState",
+      "description": "Per-account core workspace settings (profile, cover config, item analysis dataset, rubric records). Large generated documents live in the documents subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin", "teacher"] },
+        "profile": { "type": "object" },
+        "coverConfig": { "type": "object" },
+        "analysisDataset": { "type": "object" },
+        "rubricRecords": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerUid", "role", "profile", "coverConfig", "analysisDataset", "rubricRecords", "createdAt", "updatedAt"]
+    },
+    "SavedDocumentRecord": {
+      "title": "SavedDocumentRecord",
+      "description": "Individual saved teaching document or custom game belonging to a workspace subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["perangkat", "modul", "lkpd", "soal", "vocab", "prompt", "game"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "subtitle": { "type": "string", "maxLength": 400 },
+        "kelas": { "type": "string", "maxLength": 40 },
+        "data": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerUid", "category", "title", "data", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Additional allowlisted admin users checked by Firestore security rules."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminAuthSetting" },
+      "description": "Admin-only application settings including hashed admin passcode (settingId = adminAuth)."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherAccount" },
+      "description": "Teacher accounts managed by Admin in Master Data, readable by Admin or the linked verified teacher."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceState" },
+      "description": "Per-account isolated workspace core data (profile, cover, item analysis, rubrics)."
+    },
+    "/workspaces/{workspaceId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/SavedDocumentRecord" },
+      "description": "Per-account archived teaching devices, modules, LKPD, assessments, prompts, vocab banks, and interactive games."
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useDocumentAutoSave } from '../utils/useAutoSave';
 import {
   Sparkles,
   Copy,
@@ -322,6 +323,41 @@ export function PromptGeneratorView({
     setSavedMsg('Prompt tersimpan ke arsip akun Anda.');
     setTimeout(() => setSavedMsg(''), 2600);
   };
+
+  useDocumentAutoSave(
+    Boolean(docId || (manualEdited && promptText.trim())),
+    docId || (manualEdited && promptText.trim())
+      ? JSON.stringify({ docId, jenis, kelas, semester, topik, promptText, catatanTambahan })
+      : null,
+    () => {
+      if (!promptText.trim()) return;
+      const id = docId || `prompt_${Date.now()}`;
+      setDocId(id);
+      const meta = PROMPT_TYPE_META.find((m) => m.id === jenis);
+      const data: SavedPromptData = {
+        jenis,
+        judul: `Prompt ${meta?.label || jenis} — ${topik || `Kelas ${kelas}`}`,
+        kelas,
+        semester,
+        topik,
+        promptText,
+        catatan: catatanTambahan,
+      };
+      onSaveDocument({
+        id,
+        category: 'prompt',
+        title: data.judul,
+        subtitle: `${meta?.label || jenis} · Kelas ${kelas} · Siap salin ke Gemini`,
+        kelas,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        data,
+      });
+      setSavedMsg('Tersimpan otomatis.');
+      setTimeout(() => setSavedMsg(''), 2200);
+    },
+    900,
+  );
 
   return (
     <div className="space-y-6">

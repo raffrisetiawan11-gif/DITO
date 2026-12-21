@@ -1,5 +1,5 @@
-import React from 'react';
-import { Printer } from 'lucide-react';
+import React, { useState } from 'react';
+import { Printer, Save, Check } from 'lucide-react';
 import type { CoverConfig, SchoolProfile } from '../types';
 import { printElementDocument } from '../utils/exporters';
 
@@ -24,9 +24,12 @@ interface CoverGeneratorViewProps {
   profile: SchoolProfile;
   config: CoverConfig;
   onChange: (next: CoverConfig) => void;
+  onForceSave?: () => void;
 }
 
-export function CoverGeneratorView({ profile, config, onChange }: CoverGeneratorViewProps) {
+export function CoverGeneratorView({ profile, config, onChange, onForceSave }: CoverGeneratorViewProps) {
+  const [savedNotice, setSavedNotice] = useState(false);
+
   const update = <K extends keyof CoverConfig>(key: K, value: CoverConfig[K]) => {
     onChange({ ...config, [key]: value });
   };
@@ -77,14 +80,30 @@ export function CoverGeneratorView({ profile, config, onChange }: CoverGenerator
             Desain sampul otomatis menarik logo, nama sekolah, nama guru, NIP, dan tahun ajaran dari Profil Sekolah.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => printElementDocument(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md bg-[#0f1f4b] text-white hover:bg-[#19306e] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-        >
-          <Printer className="w-4 h-4 text-amber-300" />
-          Cetak / Unduh PDF A4
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onForceSave && (
+            <button
+              type="button"
+              onClick={() => {
+                onForceSave();
+                setSavedNotice(true);
+                window.setTimeout(() => setSavedNotice(false), 2200);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {savedNotice ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Save className="w-3.5 h-3.5" />}
+              {savedNotice ? 'Cover Tersimpan' : 'Simpan Cover'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => printElementDocument(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md bg-[#0f1f4b] text-white hover:bg-[#19306e] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4 text-amber-300" />
+            Cetak / Unduh PDF A4
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

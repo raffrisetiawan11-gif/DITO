@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDocumentAutoSave } from '../utils/useAutoSave';
 import { Loader2, Sparkles, AlertCircle, PenLine, Plus, Trash2, Copy } from 'lucide-react';
 import type { KisiKisiRow, SavedDocument, SchoolProfile, SoalData, SoalItem } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
@@ -233,6 +234,29 @@ export function SoalGeneratorView({
     setSavedMsg('Perubahan berhasil disimpan.');
     setTimeout(() => setSavedMsg(''), 2500);
   };
+
+  useDocumentAutoSave(
+    Boolean(data),
+    data ? `${docId || 'new'}::${JSON.stringify(data)}` : null,
+    () => {
+      if (!data) return;
+      const id = docId || `soal_${Date.now()}`;
+      setDocId(id);
+      onSaveDocument({
+        id,
+        category: 'soal',
+        title: data.judul || `${data.jenisAsesmen} Kelas ${data.kelas}`,
+        subtitle: `${data.soal.length} soal · ${data.topik}`,
+        kelas: data.kelas,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        data,
+      });
+      setSavedMsg('Tersimpan otomatis.');
+      setTimeout(() => setSavedMsg(''), 2200);
+    },
+    800,
+  );
 
   const buildWordBody = (d: SoalData) => `
     <h2 style="text-align:center;margin-bottom:2px;">${d.judul.toUpperCase()}</h2>

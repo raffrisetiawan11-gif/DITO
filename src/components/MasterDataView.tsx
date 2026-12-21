@@ -40,6 +40,14 @@ import {
   logoutAdmin,
   updateAdminTeacher,
 } from '../utils/authApi';
+import {
+  deleteCloudTeacherAdmin,
+  fetchCloudAdminAuth,
+  fetchCloudTeachersAdmin,
+  saveCloudAdminPasscode,
+  saveCloudTeacherAdmin,
+  verifyPasscode,
+} from '../utils/cloudStore';
 
 interface MasterDataViewProps {
   adminToken: string;
@@ -48,6 +56,7 @@ interface MasterDataViewProps {
   onActiveTeacherUpdated: (teacher: TeacherAccount) => void;
   onPreviewTeacher: (teacher: TeacherAccount) => void;
   onBackToLogin?: () => void;
+  isCloudMode?: boolean;
 }
 
 interface TeacherFormState {
@@ -56,6 +65,7 @@ interface TeacherFormState {
   fullName: string;
   nickname: string;
   school: string;
+  googleEmail: string;
   password: string;
   isActive: boolean;
 }
@@ -65,6 +75,7 @@ const EMPTY_FORM: TeacherFormState = {
   fullName: '',
   nickname: '',
   school: '',
+  googleEmail: '',
   password: '',
   isActive: true,
 };
@@ -93,6 +104,7 @@ export function MasterDataView({
   onActiveTeacherUpdated,
   onPreviewTeacher,
   onBackToLogin,
+  isCloudMode = false,
 }: MasterDataViewProps) {
   const [statusLoading, setStatusLoading] = useState(true);
   const [configured, setConfigured] = useState(false);
@@ -147,11 +159,13 @@ export function MasterDataView({
     async (token: string) => {
       setListLoading(true);
       try {
-        const list = await fetchAdminTeachers(token);
+        const list = isCloudMode
+          ? await fetchCloudTeachersAdmin()
+          : await fetchAdminTeachers(token);
         setTeachers(list);
       } catch (err) {
         const status = (err as { status?: number })?.status;
-        if (status === 401) {
+        if (!isCloudMode && status === 401) {
           onAdminTokenChange('');
           setAuthError('Sesi admin berakhir. Silakan masukkan kembali password admin.');
         } else {
@@ -161,12 +175,34 @@ export function MasterDataView({
         setListLoading(false);
       }
     },
-    [flash, onAdminTokenChange],
+    [flash, isCloudMode, onAdminTokenChange],
   );
 
   useEffect(() => {
     let active = true;
     setStatusLoading(true);
+    if (isCloudMode) {
+      fetchCloudAdminAuth()
+        .then((res) => {
+          if (!active) return;
+          setConfigured(res.configured);
+          setSource(res.configured ? 'claimed' : 'none');
+          void loadTeachers('');
+        })
+        .catch(() => {
+          if (active) {
+            setConfigured(false);
+            void loadTeachers('');
+          }
+        })
+        .finally(() => {
+          if (active) setStatusLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
     fetchAdminStatus(adminToken || undefined)
       .then((res) => {
         if (!active) return;
@@ -189,7 +225,7 @@ export function MasterDataView({
     return () => {
       active = false;
     };
-  }, [adminToken, loadTeachers, onAdminTokenChange]);
+  }, [adminToken, isCloudMode, loadTeachers, onAdminTokenChange]);
 
   const handleClaimAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,6 +289,7 @@ export function MasterDataView({
       fullName: teacher.fullName,
       nickname: teacher.nickname || '',
       school: teacher.school,
+      googleEmail: teacher.googleEmail || '',
       password: teacher.password || '',
       isActive: teacher.isActive,
     });
@@ -289,6 +326,36 @@ export function MasterDataView({
     setFormError('');
     setFormSubmitting(true);
     try {
+      if (isCloudMode) {
+        const trimmedPass = form.password.trim();
+        const saved = await saveCloudTeacherAdmin({
+          id: editing?.id,
+          username: form.username.trim().toLowerCase(),
+          fullName: form.fullName.trim(),
+          nickname: form.nickname.trim(),
+          school: form.school.trim(),
+          googleEmail: form.googleEmail.trim().toLowerCase(),
+          isActive: form.isActive,
+          ...(trimmedPass ? { password: trimmedPass } : {}),
+        });
+        setTeachers((prev) =>
+          editing
+            ? prev.map((t) => (t.id === saved.id ? saved : t))
+            : [...prev, saved],
+        );
+        if (activeTeacher && activeTeacher.id === saved.id && saved.isActive) {
+          onActiveTeacherUpdated(saved);
+        }
+        flash(
+          'success',
+          editing
+            ? `Data "${saved.fullName}" berhasil diperbarui di Cloud Firestore.`
+            : `Akun guru "${saved.fullName}" berhasil ditambahkan ke Cloud Firestore.`,
+        );
+        setModalOpen(false);
+        return;
+      }
+
       if (editing) {
         const trimmedPass = form.password.trim();
         const shouldUpdatePass = trimmedPass !== '' && trimmedPass !== (editing.password || '');
@@ -325,7 +392,7 @@ export function MasterDataView({
       setModalOpen(false);
     } catch (err) {
       const status = (err as { status?: number })?.status;
-      if (status === 401) {
+      if (!isCloudMode && status === 401) {
         setModalOpen(false);
         onAdminTokenChange('');
         setAuthError('Sesi admin berakhir. Silakan login ulang sebagai admin.');
@@ -339,12 +406,23 @@ export function MasterDataView({
 
   const handleQuickToggleActive = async (teacher: TeacherAccount) => {
     try {
-      const updated = await updateAdminTeacher(adminToken, teacher.id, {
-        username: teacher.username,
-        fullName: teacher.fullName,
-        school: teacher.school,
-        isActive: !teacher.isActive,
-      });
+      const updated = isCloudMode
+        ? await saveCloudTeacherAdmin({
+            id: teacher.id,
+            username: teacher.username,
+            fullName: teacher.fullName,
+            nickname: teacher.nickname || '',
+            school: teacher.school,
+            googleEmail: teacher.googleEmail || '',
+            isActive: !teacher.isActive,
+          })
+        : await updateAdminTeacher(adminToken, teacher.id, {
+            username: teacher.username,
+            fullName: teacher.fullName,
+            nickname: teacher.nickname || '',
+            school: teacher.school,
+            isActive: !teacher.isActive,
+          });
       setTeachers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
       if (activeTeacher && activeTeacher.id === updated.id && updated.isActive) {
         onActiveTeacherUpdated(updated);
@@ -362,7 +440,11 @@ export function MasterDataView({
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await deleteAdminTeacher(adminToken, deleteTarget.id);
+      if (isCloudMode) {
+        await deleteCloudTeacherAdmin(deleteTarget.id);
+      } else {
+        await deleteAdminTeacher(adminToken, deleteTarget.id);
+      }
       setTeachers((prev) => prev.filter((t) => t.id !== deleteTarget.id));
       flash('success', `Akun "${deleteTarget.fullName}" berhasil dihapus.`);
       setDeleteTarget(null);
@@ -378,6 +460,30 @@ export function MasterDataView({
     setChangePassError('');
     setChangePassSubmitting(true);
     try {
+      if (isCloudMode) {
+        if (newAdminPass.length < 4) {
+          throw new Error('Password admin baru minimal 4 karakter.');
+        }
+        if (newAdminPass !== confirmNewAdminPass) {
+          throw new Error('Konfirmasi password admin baru tidak cocok.');
+        }
+        const existingAuth = await fetchCloudAdminAuth();
+        if (existingAuth.configured && existingAuth.passcodeSalt && existingAuth.passcodeHash) {
+          const ok = await verifyPasscode(currAdminPass, existingAuth.passcodeSalt, existingAuth.passcodeHash);
+          if (!ok) {
+            throw new Error('Password admin saat ini tidak sesuai.');
+          }
+        }
+        await saveCloudAdminPasscode(newAdminPass);
+        setConfigured(true);
+        setSource('claimed');
+        setCurrAdminPass('');
+        setNewAdminPass('');
+        setConfirmNewAdminPass('');
+        setChangePassOpen(false);
+        flash('success', 'Password admin tersimpan permanen di Cloud Firestore.');
+        return;
+      }
       await changeAdminPassword(adminToken, currAdminPass, newAdminPass, confirmNewAdminPass);
       setCurrAdminPass('');
       setNewAdminPass('');
@@ -424,8 +530,8 @@ export function MasterDataView({
     );
   }
 
-  // First-Run Setup or Admin Sign-In Gate
-  if (!adminToken) {
+  // First-Run Setup or Admin Sign-In Gate (only for legacy non-cloud mode)
+  if (!isCloudMode && !adminToken) {
     const isSetup = !configured;
     return (
       <div className="max-w-lg mx-auto py-4 sm:py-8">
@@ -625,6 +731,25 @@ export function MasterDataView({
             Tambah Guru Baru
           </button>
         </div>
+      </div>
+
+      <div className={`flex items-center gap-2 text-xs border rounded-lg px-3.5 py-2 ${
+        isCloudMode
+          ? 'text-emerald-900 bg-emerald-50 border-emerald-200'
+          : 'text-amber-900 bg-amber-50 border-amber-200'
+      }`}>
+        <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isCloudMode ? 'text-emerald-600' : 'text-amber-600'}`} />
+        <span>
+          {isCloudMode ? (
+            <>
+              <strong>Cloud Firestore Aktif:</strong> Semua perubahan akun guru, email Google tertaut, dan password admin <strong>tersimpan permanen &amp; terbaca di semua perangkat</strong>.
+            </>
+          ) : (
+            <>
+              Mode server lokal: agar data akun dan password admin terbaca di semua perangkat, silakan keluar lalu login kembali melalui tombol <strong>Masuk dengan Google (Admin Cloud)</strong>.
+            </>
+          )}
+        </span>
       </div>
 
       {/* Inline Feedback Banner */}
@@ -983,6 +1108,25 @@ export function MasterDataView({
                 />
               </label>
 
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-700">
+                  Email Google Guru (Opsional — untuk sinkron semua perangkat)
+                </span>
+                <input
+                  type="email"
+                  maxLength={180}
+                  value={form.googleEmail}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, googleEmail: e.target.value.toLowerCase() }))
+                  }
+                  placeholder="Contoh: guru@smp.belajar.id atau nama@gmail.com"
+                  className="mt-1.5 w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
+                />
+                <span className="block text-[10px] text-slate-500 mt-1">
+                  Jika diisi, guru dapat masuk via Google &amp; seluruh arsipnya otomatis tersinkron di semua perangkat.
+                </span>
+              </label>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="block">
                   <span className="text-xs font-semibold text-slate-700">Username Login</span>
@@ -1153,16 +1297,23 @@ export function MasterDataView({
               </button>
             </div>
             <form onSubmit={handleChangeAdminPassword} className="p-5 space-y-4">
-              <label className="block">
-                <span className="text-xs font-semibold text-slate-700">Password Admin Saat Ini</span>
-                <input
-                  type="password"
-                  required
-                  value={currAdminPass}
-                  onChange={(e) => setCurrAdminPass(e.target.value)}
-                  className="mt-1.5 w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
-                />
-              </label>
+              {(!isCloudMode || configured) && (
+                <label className="block">
+                  <span className="text-xs font-semibold text-slate-700">Password Admin Saat Ini</span>
+                  <input
+                    type="password"
+                    required
+                    value={currAdminPass}
+                    onChange={(e) => setCurrAdminPass(e.target.value)}
+                    className="mt-1.5 w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
+                  />
+                </label>
+              )}
+              {isCloudMode && !configured && (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed">
+                  Belum ada password admin cloud yang tersimpan. Buat password baru sekarang agar tersinkron di semua perangkat.
+                </div>
+              )}
               <label className="block">
                 <span className="text-xs font-semibold text-slate-700">Password Baru (min. 4 karakter)</span>
                 <input

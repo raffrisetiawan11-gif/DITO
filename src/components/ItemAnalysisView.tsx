@@ -8,6 +8,8 @@ import {
   RotateCcw,
   FileSpreadsheet,
   AlertCircle,
+  Save,
+  Check,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -29,11 +31,13 @@ interface ItemAnalysisViewProps {
   profile: SchoolProfile;
   dataset: AnalysisDataset;
   onChange: (next: AnalysisDataset) => void;
+  onForceSave?: () => void;
 }
 
 type AnalysisTab = 'ringkasan' | 'input' | 'butir' | 'siswa';
 
-export function ItemAnalysisView({ profile, dataset, onChange }: ItemAnalysisViewProps) {
+export function ItemAnalysisView({ profile, dataset, onChange, onForceSave }: ItemAnalysisViewProps) {
+  const [savedNotice, setSavedNotice] = useState(false);
   const [tab, setTab] = useState<AnalysisTab>('ringkasan');
   const [csvError, setCsvError] = useState('');
   const [csvInfo, setCsvInfo] = useState('');
@@ -308,6 +312,20 @@ export function ItemAnalysisView({ profile, dataset, onChange }: ItemAnalysisVie
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onForceSave && (
+            <button
+              type="button"
+              onClick={() => {
+                onForceSave();
+                setSavedNotice(true);
+                window.setTimeout(() => setSavedNotice(false), 2200);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+            >
+              {savedNotice ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Save className="w-3.5 h-3.5" />}
+              {savedNotice ? 'Data Tersimpan' : 'Simpan Data'}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportResultCsv}

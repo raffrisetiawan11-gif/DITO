@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Menu, Building2, CheckCircle2, LogOut, Loader2 } from 'lucide-react';
+import { Menu, Building2, CheckCircle2, LogOut, Loader2, Save, CloudCheck, HardDrive } from 'lucide-react';
 import type {
   AnalysisDataset,
   AppBackupPayload,
@@ -42,6 +42,14 @@ import {
   saveTeacherWorkspace,
   type TeacherWorkspacePayload,
 } from './utils/authApi';
+import { dispatchForceSave } from './utils/useAutoSave';
+import { signOutFirebase } from './lib/firebase';
+import {
+  deleteCloudDocument,
+  fetchCloudWorkspace,
+  saveCloudWorkspaceCore,
+  upsertCloudDocument,
+} from './utils/cloudStore';
 
 const ADMIN_ACCOUNT_PROFILE: TeacherAccount = {
   id: 'admin_workspace',
@@ -95,6 +103,7 @@ export default function App() {
   const [userRole, setUserRole] = useState<'teacher' | 'admin' | null>(null);
   const [authToken, setAuthToken] = useState<string>('');
   const [adminToken, setAdminToken] = useState<string>('');
+  const [cloudUserUid, setCloudUserUid] = useState<string>('');
   const [activeTeacher, setActiveTeacher] = useState<TeacherAccount | null>(null);
   const [workspaceReadyForId, setWorkspaceReadyForId] = useState<string | null>(null);
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
@@ -102,14 +111,22 @@ export default function App() {
   const [previewTeacher, setPreviewTeacher] = useState<TeacherAccount | null>(null);
 
   const isAdmin = userRole === 'admin';
+  const isCloudSession = Boolean(cloudUserUid);
   const activeToken = isAdmin ? adminToken : authToken;
 
   const [activeDoc, setActiveDoc] = useState<SavedDocument | null>(null);
   const [toast, setToast] = useState<string>('');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'local'>('idle');
+  const [lastSavedTime, setLastSavedTime] = useState<string>('');
 
   const loadSeqRef = useRef(0);
   const saveTimerRef = useRef<number | null>(null);
   const latestWorkspaceRef = useRef<TeacherWorkspacePayload | null>(null);
+  const lastSavedSnapshotRef = useRef<string>('');
+  const toastTimerRef = useRef<number | null>(null);
+
+  const formatSaveClock = () =>
+    new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
   // Clear legacy localStorage active teacher key if present
   useEffect(() => {
@@ -141,20 +158,59 @@ export default function App() {
   };
 
   const persistWorkspaceNow = useCallback(
-    (teacherId: string, token: string, payload: TeacherWorkspacePayload) => {
+    async (
+      teacherId: string,
+      token: string,
+      payload: TeacherWorkspacePayload,
+      options?: { keepalive?: boolean; silent?: boolean; cloudUid?: string; role?: 'admin' | 'teacher' },
+    ): Promise<boolean> => {
+      const serialized = JSON.stringify(payload);
       saveJson(getTeacherCacheKey(teacherId), payload);
-      if (token) {
-        void saveTeacherWorkspace(token, payload).catch(() => {
-          // Keep teacher-scoped local cache even if network briefly fails
-        });
+      lastSavedSnapshotRef.current = serialized;
+      const targetCloudUid = options?.cloudUid ?? cloudUserUid;
+      const targetRole = options?.role ?? (userRole === 'admin' ? 'admin' : 'teacher');
+      if (targetCloudUid) {
+        if (!options?.silent) setSaveStatus('saving');
+        try {
+          await saveCloudWorkspaceCore(teacherId, targetCloudUid, targetRole, {
+            profile: payload.profile,
+            coverConfig: payload.coverConfig,
+            analysisDataset: payload.analysisDataset,
+            rubricRecords: payload.rubricRecords,
+          });
+          setSaveStatus('saved');
+          setLastSavedTime(formatSaveClock());
+          return true;
+        } catch {
+          setSaveStatus('local');
+          setLastSavedTime(formatSaveClock());
+          return false;
+        }
+      }
+      if (!token) {
+        setSaveStatus('local');
+        setLastSavedTime(formatSaveClock());
+        return false;
+      }
+      if (!options?.silent) setSaveStatus('saving');
+      try {
+        await saveTeacherWorkspace(token, payload, { keepalive: options?.keepalive });
+        setSaveStatus('saved');
+        setLastSavedTime(formatSaveClock());
+        return true;
+      } catch {
+        // Keep teacher-scoped local cache even if network briefly fails
+        setSaveStatus('local');
+        setLastSavedTime(formatSaveClock());
+        return false;
       }
     },
-    [],
+    [cloudUserUid, userRole],
   );
 
   // Auto-save per-account workspace strictly when loaded for the active account
   useEffect(() => {
-    if (!activeTeacher || !activeToken || workspaceReadyForId !== activeTeacher.id) {
+    if (!activeTeacher || (!activeToken && !cloudUserUid) || workspaceReadyForId !== activeTeacher.id) {
       return;
     }
     const payload: TeacherWorkspacePayload = {
@@ -164,27 +220,98 @@ export default function App() {
       analysisDataset: analysisDataset as unknown as Record<string, unknown>,
       rubricRecords,
     };
+    const serialized = JSON.stringify(payload);
     latestWorkspaceRef.current = payload;
     saveJson(getTeacherCacheKey(activeTeacher.id), payload);
 
+    if (serialized === lastSavedSnapshotRef.current) {
+      return;
+    }
+
+    setSaveStatus('saving');
     clearPendingSaveTimer();
     const currentToken = activeToken;
+    const currentTeacherId = activeTeacher.id;
+    const delay = cloudUserUid ? 900 : 450;
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
-      void saveTeacherWorkspace(currentToken, payload).catch(() => {
-        // Silent retry on next state update; cache is already updated
-      });
-    }, 400);
+      void persistWorkspaceNow(currentTeacherId, currentToken, payload);
+    }, delay);
 
     return () => {
       clearPendingSaveTimer();
     };
-  }, [activeTeacher, activeToken, workspaceReadyForId, profile, coverConfig, documents, analysisDataset, rubricRecords]);
+  }, [activeTeacher, activeToken, cloudUserUid, workspaceReadyForId, profile, coverConfig, documents, analysisDataset, rubricRecords, persistWorkspaceNow]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 2600);
-  };
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast('');
+    }, 2600);
+  }, []);
+
+  const handleManualSaveAll = useCallback(async () => {
+    if (!activeTeacher || workspaceReadyForId !== activeTeacher.id) return;
+    // Ask the active view to immediately flush any uncommitted local editor state
+    dispatchForceSave();
+    clearPendingSaveTimer();
+
+    // Allow React state updates from listeners to enqueue, then persist latest snapshot
+    window.setTimeout(() => {
+      const latest = latestWorkspaceRef.current;
+      if (!latest || !activeTeacher) return;
+      void persistWorkspaceNow(activeTeacher.id, activeToken, latest).then((synced) => {
+        showToast(
+          synced
+            ? 'Semua perubahan akun berhasil disimpan.'
+            : 'Perubahan tersimpan di perangkat ini (menunggu koneksi server).',
+        );
+      });
+    }, 30);
+  }, [activeTeacher, activeToken, workspaceReadyForId, persistWorkspaceNow, showToast]);
+
+  // Global Ctrl+S / Cmd+S shortcut to save everything immediately
+  useEffect(() => {
+    if (!activeTeacher) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleManualSaveAll();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTeacher, handleManualSaveAll]);
+
+  // Flush unsaved changes on tab close / refresh / hide
+  useEffect(() => {
+    if (!activeTeacher || !activeToken || workspaceReadyForId !== activeTeacher.id) return;
+    const flushOnHide = () => {
+      dispatchForceSave();
+      const latest = latestWorkspaceRef.current;
+      if (!latest) return;
+      saveJson(getTeacherCacheKey(activeTeacher.id), latest);
+      const serialized = JSON.stringify(latest);
+      if (serialized !== lastSavedSnapshotRef.current || saveTimerRef.current !== null) {
+        clearPendingSaveTimer();
+        void saveTeacherWorkspace(activeToken, latest, { keepalive: true }).catch(() => {});
+        lastSavedSnapshotRef.current = serialized;
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushOnHide();
+    };
+    window.addEventListener('pagehide', flushOnHide);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushOnHide);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [activeTeacher, activeToken, workspaceReadyForId]);
 
   const applyWorkspaceSnapshot = (
     teacher: TeacherAccount,
@@ -214,7 +341,7 @@ export default function App() {
   };
 
   const flushUpdatedDocuments = (nextDocs: SavedDocument[]) => {
-    if (!activeTeacher || !activeToken || workspaceReadyForId !== activeTeacher.id) return;
+    if (!activeTeacher || (!activeToken && !cloudUserUid) || workspaceReadyForId !== activeTeacher.id) return;
     const payload: TeacherWorkspacePayload = {
       profile: profile as unknown as Record<string, unknown>,
       coverConfig: coverConfig as unknown as Record<string, unknown>,
@@ -224,22 +351,35 @@ export default function App() {
     };
     latestWorkspaceRef.current = payload;
     clearPendingSaveTimer();
-    persistWorkspaceNow(activeTeacher.id, activeToken, payload);
+    void persistWorkspaceNow(activeTeacher.id, activeToken, payload);
   };
 
   const handleSaveDocument = (doc: SavedDocument) => {
+    let savedCopy: SavedDocument = doc;
     setDocuments((prev) => {
       const idx = prev.findIndex((d) => d.id === doc.id);
       let next: SavedDocument[];
       if (idx >= 0) {
+        savedCopy = { ...doc, createdAt: prev[idx].createdAt, updatedAt: new Date().toISOString() };
         next = [...prev];
-        next[idx] = { ...doc, createdAt: prev[idx].createdAt, updatedAt: new Date().toISOString() };
+        next[idx] = savedCopy;
       } else {
-        next = [doc, ...prev];
+        savedCopy = { ...doc, updatedAt: new Date().toISOString() };
+        next = [savedCopy, ...prev];
       }
       flushUpdatedDocuments(next);
       return next;
     });
+    if (cloudUserUid && activeTeacher) {
+      void upsertCloudDocument(activeTeacher.id, cloudUserUid, savedCopy)
+        .then(() => {
+          setSaveStatus('saved');
+          setLastSavedTime(formatSaveClock());
+        })
+        .catch(() => {
+          setSaveStatus('local');
+        });
+    }
   };
 
   const handleDeleteDocument = (id: string) => {
@@ -248,6 +388,9 @@ export default function App() {
       flushUpdatedDocuments(next);
       return next;
     });
+    if (cloudUserUid && activeTeacher) {
+      void deleteCloudDocument(activeTeacher.id, id).catch(() => {});
+    }
     if (activeDoc?.id === id) setActiveDoc(null);
     showToast('Dokumen dihapus dari arsip akun Anda.');
   };
@@ -265,6 +408,9 @@ export default function App() {
       flushUpdatedDocuments(next);
       return next;
     });
+    if (cloudUserUid && activeTeacher) {
+      void upsertCloudDocument(activeTeacher.id, cloudUserUid, copy).catch(() => {});
+    }
     showToast('Dokumen berhasil digandakan.');
   };
 
@@ -308,7 +454,7 @@ export default function App() {
     setAnalysisDataset(nextAnalysis);
     setRubricRecords(nextRubrics);
 
-    if (activeTeacher && activeToken && workspaceReadyForId === activeTeacher.id) {
+    if (activeTeacher && (activeToken || cloudUserUid) && workspaceReadyForId === activeTeacher.id) {
       const payload: TeacherWorkspacePayload = {
         profile: nextProfile as unknown as Record<string, unknown>,
         coverConfig: nextCover as unknown as Record<string, unknown>,
@@ -318,7 +464,14 @@ export default function App() {
       };
       latestWorkspaceRef.current = payload;
       clearPendingSaveTimer();
-      persistWorkspaceNow(activeTeacher.id, activeToken, payload);
+      void persistWorkspaceNow(activeTeacher.id, activeToken, payload);
+      if (cloudUserUid) {
+        void (async () => {
+          for (const d of nextDocs.slice(0, 100)) {
+            await upsertCloudDocument(activeTeacher.id, cloudUserUid, d);
+          }
+        })().catch(() => {});
+      }
     }
     showToast('Backup berhasil dipulihkan ke akun Anda.');
   };
@@ -328,7 +481,12 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const loadAccountWorkspace = (token: string, account: TeacherAccount, role: 'teacher' | 'admin') => {
+  const loadAccountWorkspace = (
+    token: string,
+    account: TeacherAccount,
+    role: 'teacher' | 'admin',
+    firebaseUid = '',
+  ) => {
     const seq = ++loadSeqRef.current;
     clearPendingSaveTimer();
 
@@ -344,6 +502,7 @@ export default function App() {
     setLoadingWorkspace(true);
 
     setUserRole(role);
+    setCloudUserUid(firebaseUid);
     if (role === 'admin') {
       setAdminToken(token);
       setAuthToken('');
@@ -357,16 +516,72 @@ export default function App() {
 
     void (async () => {
       try {
-        const remote = await fetchTeacherWorkspace(token);
+        const remote = firebaseUid
+          ? await fetchCloudWorkspace(account.id)
+          : await fetchTeacherWorkspace(token);
         if (loadSeqRef.current !== seq) return;
         if (remote) {
           applyWorkspaceSnapshot(account, remote);
+          lastSavedSnapshotRef.current = JSON.stringify({
+            profile: { ...buildDefaultProfileForTeacher(account), ...(remote.profile || {}) },
+            coverConfig: { ...DEFAULT_COVER, ...(remote.coverConfig || {}) },
+            documents: Array.isArray(remote.documents) ? remote.documents : [],
+            analysisDataset:
+              remote.analysisDataset && Array.isArray((remote.analysisDataset as Partial<AnalysisDataset>).items)
+                ? remote.analysisDataset
+                : SAMPLE_ANALYSIS_DATASET,
+            rubricRecords: Array.isArray(remote.rubricRecords) ? remote.rubricRecords : [],
+          });
+          setSaveStatus('saved');
+          setLastSavedTime(formatSaveClock());
         } else {
           const cached = loadJson<TeacherWorkspacePayload | null>(
             getTeacherCacheKey(account.id),
             null,
           );
           applyWorkspaceSnapshot(account, cached);
+          if (cached) {
+            // Re-sync recovered local cache to Cloud Firestore or server
+            if (firebaseUid) {
+              void saveCloudWorkspaceCore(account.id, firebaseUid, role, {
+                profile: cached.profile,
+                coverConfig: cached.coverConfig,
+                analysisDataset: cached.analysisDataset,
+                rubricRecords: cached.rubricRecords,
+              })
+                .then(async () => {
+                  const docs = Array.isArray(cached.documents) ? (cached.documents as SavedDocument[]) : [];
+                  for (const d of docs.slice(0, 50)) {
+                    await upsertCloudDocument(account.id, firebaseUid, d);
+                  }
+                  if (loadSeqRef.current === seq) {
+                    lastSavedSnapshotRef.current = JSON.stringify(cached);
+                    setSaveStatus('saved');
+                    setLastSavedTime(formatSaveClock());
+                  }
+                })
+                .catch(() => {
+                  if (loadSeqRef.current === seq) setSaveStatus('local');
+                });
+            } else {
+              void saveTeacherWorkspace(token, cached)
+                .then(() => {
+                  if (loadSeqRef.current === seq) {
+                    lastSavedSnapshotRef.current = JSON.stringify(cached);
+                    setSaveStatus('saved');
+                    setLastSavedTime(formatSaveClock());
+                  }
+                })
+                .catch(() => {
+                  if (loadSeqRef.current === seq) {
+                    setSaveStatus('local');
+                  }
+                });
+            }
+          } else {
+            lastSavedSnapshotRef.current = '';
+            setSaveStatus('idle');
+          }
         }
       } catch {
         if (loadSeqRef.current !== seq) return;
@@ -375,6 +590,7 @@ export default function App() {
           null,
         );
         applyWorkspaceSnapshot(account, cached);
+        setSaveStatus(cached ? 'local' : 'idle');
       } finally {
         if (loadSeqRef.current === seq) {
           setWorkspaceReadyForId(account.id);
@@ -385,11 +601,24 @@ export default function App() {
   };
 
   const handleLoginSuccess = (token: string, teacher: TeacherAccount) => {
-    loadAccountWorkspace(token, teacher, 'teacher');
+    loadAccountWorkspace(token, teacher, 'teacher', '');
   };
 
   const handleAdminLoginSuccess = (token: string) => {
-    loadAccountWorkspace(token, ADMIN_ACCOUNT_PROFILE, 'admin');
+    loadAccountWorkspace(token, ADMIN_ACCOUNT_PROFILE, 'admin', '');
+  };
+
+  const handleCloudTeacherLogin = (uid: string, teacher: TeacherAccount) => {
+    loadAccountWorkspace('', teacher, 'teacher', uid);
+  };
+
+  const handleCloudAdminLogin = (uid: string, _email: string, displayName: string) => {
+    loadAccountWorkspace(
+      '',
+      { ...ADMIN_ACCOUNT_PROFILE, fullName: displayName || ADMIN_ACCOUNT_PROFILE.fullName },
+      'admin',
+      uid,
+    );
   };
 
   const handleCloseWelcome = useCallback(() => {
@@ -420,17 +649,43 @@ export default function App() {
       }
     };
 
-    if (accountSnapshot && tokenSnapshot && wsSnapshot && workspaceReadyForId === accountSnapshot.id) {
+    const cloudUidSnapshot = cloudUserUid;
+    if (accountSnapshot && wsSnapshot && workspaceReadyForId === accountSnapshot.id) {
       saveJson(getTeacherCacheKey(accountSnapshot.id), wsSnapshot);
-      void saveTeacherWorkspace(tokenSnapshot, wsSnapshot)
-        .catch(() => {})
-        .finally(doRemoteLogout);
+      if (cloudUidSnapshot) {
+        void saveCloudWorkspaceCore(
+          accountSnapshot.id,
+          cloudUidSnapshot,
+          roleSnapshot === 'admin' ? 'admin' : 'teacher',
+          {
+            profile: wsSnapshot.profile,
+            coverConfig: wsSnapshot.coverConfig,
+            analysisDataset: wsSnapshot.analysisDataset,
+            rubricRecords: wsSnapshot.rubricRecords,
+          },
+        )
+          .catch(() => {})
+          .finally(() => {
+            void signOutFirebase();
+          });
+      } else if (tokenSnapshot) {
+        void saveTeacherWorkspace(tokenSnapshot, wsSnapshot)
+          .catch(() => {})
+          .finally(doRemoteLogout);
+      } else {
+        doRemoteLogout();
+      }
+    } else if (cloudUidSnapshot) {
+      void signOutFirebase();
     } else {
       doRemoteLogout();
     }
 
     loadSeqRef.current += 1;
     latestWorkspaceRef.current = null;
+    lastSavedSnapshotRef.current = '';
+    setSaveStatus('idle');
+    setLastSavedTime('');
     setWorkspaceReadyForId(null);
     setLoadingWorkspace(false);
     setActiveDoc(null);
@@ -445,6 +700,7 @@ export default function App() {
     setUserRole(null);
     setAuthToken('');
     setAdminToken('');
+    setCloudUserUid('');
     setActiveTeacher(null);
     setMobileOpen(false);
   };
@@ -454,6 +710,8 @@ export default function App() {
       <LoginView
         onLoginSuccess={handleLoginSuccess}
         onAdminLoginSuccess={handleAdminLoginSuccess}
+        onCloudTeacherLogin={handleCloudTeacherLogin}
+        onCloudAdminLogin={handleCloudAdminLogin}
       />
     );
   }
@@ -501,10 +759,57 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {saveStatus !== 'idle' && (
+              <div
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border whitespace-nowrap ${
+                  saveStatus === 'saving'
+                    ? 'bg-blue-50 border-blue-200 text-blue-700'
+                    : saveStatus === 'saved'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+                title={
+                  saveStatus === 'saving'
+                    ? 'Menyimpan perubahan otomatis...'
+                    : saveStatus === 'saved'
+                      ? `Perubahan akun tersimpan otomatis ke server & perangkat (${lastSavedTime})`
+                      : `Perubahan tersimpan di perangkat ini (${lastSavedTime})`
+                }
+              >
+                {saveStatus === 'saving' ? (
+                  <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                ) : saveStatus === 'saved' ? (
+                  <CloudCheck className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <HardDrive className="w-3 h-3 shrink-0" />
+                )}
+                <span>
+                  {saveStatus === 'saving'
+                    ? 'Menyimpan...'
+                    : saveStatus === 'saved'
+                      ? `Tersimpan ${lastSavedTime}`
+                      : `Tersimpan lokal ${lastSavedTime}`}
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleManualSaveAll()}
+              disabled={loadingWorkspace || saveStatus === 'saving'}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              title="Simpan semua perubahan akun sekarang (Ctrl+S)"
+            >
+              {saveStatus === 'saving' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Save className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>Simpan</span>
+            </button>
             <button
               type="button"
               onClick={() => handleNavigate('profil')}
-              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap max-w-[200px]"
+              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap max-w-[180px]"
               title="Ubah Profil & Kop Surat Sekolah"
             >
               <Building2 className="w-3.5 h-3.5 text-[#0f1f4b] shrink-0" />
@@ -553,6 +858,7 @@ export default function App() {
             <SchoolProfileView
               profile={profile}
               onChange={setProfile}
+              onForceSave={handleManualSaveAll}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
               onResetProfile={() => {
@@ -567,6 +873,7 @@ export default function App() {
               profile={profile}
               config={coverConfig}
               onChange={setCoverConfig}
+              onForceSave={handleManualSaveAll}
             />
           )}
 
@@ -610,6 +917,7 @@ export default function App() {
               profile={profile}
               dataset={analysisDataset}
               onChange={setAnalysisDataset}
+              onForceSave={handleManualSaveAll}
             />
           )}
 
@@ -660,6 +968,7 @@ export default function App() {
               activeTeacher={activeTeacher}
               onActiveTeacherUpdated={() => {}}
               onPreviewTeacher={(teacher) => setPreviewTeacher(teacher)}
+              isCloudMode={isCloudSession}
             />
           )}
             </>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useForceSaveListener } from '../utils/useAutoSave';
 import {
   Gamepad2,
   Sparkles,
@@ -1499,6 +1500,15 @@ export function InteractiveGameBuilderView({
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2400);
   };
+
+  useForceSaveListener(() => {
+    if (!gameData) return;
+    const id = currentDocId || `game_${Date.now()}`;
+    setCurrentDocId(id);
+    onSaveDocument(buildSavedDoc(gameData, id));
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 2400);
+  });
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
