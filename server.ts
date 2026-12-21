@@ -1610,7 +1610,7 @@ interface SessionEntry {
   expiresAt: number;
 }
 
-const IS_VERCEL = Boolean(process.env.VERCEL);
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL);
 const DATA_DIR = process.env.DITO_DATA_DIR
   ? path.resolve(process.env.DITO_DATA_DIR)
   : IS_VERCEL
@@ -1860,7 +1860,7 @@ function revokeTeacherSessions(teacherId: string): void {
 }
 
 function checkRateLimit(req: Request, bucketKey: string, maxAttempts = 20, windowMs = 15 * 60 * 1000): boolean {
-  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
   const key = `${bucketKey}:${ip}`;
   const now = Date.now();
   const existing = rateLimitBuckets.get(key);
@@ -2400,6 +2400,23 @@ app.put('/api/workspace', (req: Request, res: Response) => {
     return;
   }
   res.json({ ok: true, updatedAt: workspace.updatedAt });
+});
+
+// Return JSON instead of HTML for unexpected API errors (including malformed JSON bodies)
+app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const status =
+    typeof (err as { status?: unknown })?.status === 'number'
+      ? (err as { status: number }).status
+      : typeof (err as { statusCode?: unknown })?.statusCode === 'number'
+        ? (err as { statusCode: number }).statusCode
+        : 500;
+  const message =
+    err instanceof Error && err.message
+      ? err.message
+      : 'Terjadi kesalahan internal pada server.';
+  console.error('[DITO API Unhandled Error]', message);
+  if (res.headersSent) return;
+  res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
 });
 
 // Mount Vite in dev or serve static dist in production
