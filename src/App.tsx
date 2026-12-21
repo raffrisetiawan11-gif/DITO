@@ -24,7 +24,6 @@ import { SchoolProfileView } from './components/SchoolProfileView';
 import { CoverGeneratorView } from './components/CoverGeneratorView';
 import { PerangkatGeneratorView } from './components/PerangkatGeneratorView';
 import { ModulAjarView } from './components/ModulAjarView';
-import { LkpdGeneratorView } from './components/LkpdGeneratorView';
 import { SoalGeneratorView } from './components/SoalGeneratorView';
 import { ItemAnalysisView } from './components/ItemAnalysisView';
 import { PenunjangView } from './components/PenunjangView';
@@ -32,7 +31,6 @@ import { ArchiveView } from './components/ArchiveView';
 import { LoginView } from './components/LoginView';
 import { WelcomeMascotOverlay } from './components/WelcomeMascotOverlay';
 import { MasterDataView } from './components/MasterDataView';
-import { PromptGeneratorView } from './components/PromptGeneratorView';
 import { InteractiveGameBuilderView } from './components/InteractiveGameBuilderView';
 import type { TeacherAccount } from './utils/teachersData';
 import {
@@ -78,13 +76,13 @@ const ROUTE_TITLES: Record<NavRoute, string> = {
   profil: 'Profil & Kop Surat',
   cover: 'Cover Perangkat Ajar',
   perangkat: 'CP, ATP, Prota, Promes & KKTP',
-  modul: 'Modul Ajar',
-  lkpd: 'Materi Ajar & LKPD',
+  modul: 'Modul Ajar, Materi & LKPD',
+  lkpd: 'Modul Ajar, Materi & LKPD',
   soal: 'Soal & Kisi-Kisi',
   analisis: 'Analisis Butir Soal & Nilai',
   penunjang: 'Rubrik & Vocabulary Bank',
   arsip: 'Arsip Dokumen & Backup',
-  prompt: 'Generator Prompt Gemini',
+  prompt: 'Modul Ajar, Materi & LKPD',
   game: 'Interactive Game Builder',
   'master-data': 'Master Data Guru (Admin)',
 };
@@ -418,6 +416,8 @@ export default function App() {
     setActiveDoc(doc);
     if (doc.category === 'vocab') {
       setRoute('penunjang');
+    } else if (doc.category === 'lkpd' || doc.category === 'prompt') {
+      setRoute('modul');
     } else {
       setRoute(doc.category);
     }
@@ -889,16 +889,11 @@ export default function App() {
             <ModulAjarView
               profile={profile}
               documents={documents}
-              initialDoc={activeDoc?.category === 'modul' ? activeDoc : null}
-              onSaveDocument={handleSaveDocument}
-            />
-          )}
-
-          {route === 'lkpd' && (
-            <LkpdGeneratorView
-              profile={profile}
-              documents={documents}
-              initialDoc={activeDoc?.category === 'lkpd' ? activeDoc : null}
+              initialDoc={
+                activeDoc && (activeDoc.category === 'modul' || activeDoc.category === 'lkpd' || activeDoc.category === 'prompt')
+                  ? activeDoc
+                  : null
+              }
               onSaveDocument={handleSaveDocument}
             />
           )}
@@ -927,15 +922,6 @@ export default function App() {
               records={rubricRecords}
               onChangeRecords={setRubricRecords}
               initialVocabDoc={activeDoc?.category === 'vocab' ? activeDoc : null}
-              onSaveDocument={handleSaveDocument}
-            />
-          )}
-
-          {route === 'prompt' && (
-            <PromptGeneratorView
-              profile={profile}
-              documents={documents}
-              initialDoc={activeDoc?.category === 'prompt' ? activeDoc : null}
               onSaveDocument={handleSaveDocument}
             />
           )}

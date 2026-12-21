@@ -1,12 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useDocumentAutoSave } from '../utils/useAutoSave';
-import { Loader2, Sparkles, AlertCircle, Eye, EyeOff, PenLine, Copy } from 'lucide-react';
+import {
+  Loader2,
+  Sparkles,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  PenLine,
+  Copy,
+  Check,
+  Plus,
+  Trash2,
+  FileCode2,
+} from 'lucide-react';
 import type { LkpdData, SavedDocument, SchoolProfile } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
 import { DocActionBar } from './DocActionBar';
 import { copyPlainText, exportHtmlToWord, exportRowsToCsv, printElementDocument } from '../utils/exporters';
 import { MateriFieldWithPicker, TpFieldWithPicker } from './SavedSourcePicker';
-import { QuickPromptModal } from './QuickPromptModal';
+import { InlinePromptPanel } from './InlinePromptPanel';
 import { buildLkpdPrompt } from '../utils/promptBuilder';
 
 interface LkpdGeneratorViewProps {
@@ -14,6 +26,7 @@ interface LkpdGeneratorViewProps {
   documents: SavedDocument[];
   initialDoc?: SavedDocument | null;
   onSaveDocument: (doc: SavedDocument) => void;
+  embedded?: boolean;
 }
 
 export function LkpdGeneratorView({
@@ -21,6 +34,7 @@ export function LkpdGeneratorView({
   documents,
   initialDoc,
   onSaveDocument,
+  embedded = false,
 }: LkpdGeneratorViewProps) {
   const [kelas, setKelas] = useState('8');
   const [semester, setSemester] = useState('Ganjil');
@@ -36,7 +50,29 @@ export function LkpdGeneratorView({
   const [data, setData] = useState<LkpdData | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
-  const [showPromptModal, setShowPromptModal] = useState(false);
+  const [showPromptPanel, setShowPromptPanel] = useState(false);
+  const [customPrompt, setCustomPrompt] = useState<string | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+
+  const generatedPrompt = useMemo(
+    () =>
+      buildLkpdPrompt({
+        kelas,
+        semester,
+        topik,
+        bahasa,
+        jenisAktivitas,
+        tujuanPembelajaran: selectedTps,
+      }),
+    [kelas, semester, topik, bahasa, jenisAktivitas, selectedTps],
+  );
+
+  const handleQuickCopyPrompt = async () => {
+    await copyPlainText(customPrompt !== null ? customPrompt : generatedPrompt);
+    setPromptCopied(true);
+    window.setTimeout(() => setPromptCopied(false), 2000);
+  };
 
   useEffect(() => {
     if (initialDoc && initialDoc.category === 'lkpd') {
@@ -118,6 +154,7 @@ export function LkpdGeneratorView({
     };
     setData(manual);
     setDocId(null);
+    setEditMode(true);
     setError('');
     setSavedMsg('Mode isi sendiri siap diedit. Klik Simpan setelah selesai.');
   };
@@ -206,14 +243,16 @@ export function LkpdGeneratorView({
 
   return (
     <div className="space-y-6">
-      <div className="no-print">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Generator Materi Ajar & LKPD Siap Cetak
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Buat bahan ajar Bahasa Inggris (Inggris / Bilingual) lengkap dengan daftar kosakata, tata bahasa, teks bacaan, ice breaking, dan aktivitas siswa.
-        </p>
-      </div>
+      {!embedded && (
+        <div className="no-print">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Generator Materi Ajar &amp; LKPD Siap Cetak
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Buat bahan ajar Bahasa Inggris (Inggris / Bilingual) lengkap dengan daftar kosakata, tata bahasa, teks bacaan, ice breaking, dan aktivitas siswa.
+          </p>
+        </div>
+      )}
 
       <form
         onSubmit={handleGenerate}
@@ -256,28 +295,46 @@ export function LkpdGeneratorView({
         <MateriFieldWithPicker
           documents={documents}
           kelas={kelas}
+          semester={semester}
           value={topik}
           onChange={setTopik}
-          label="Topik / Materi Bahasa Inggris (Hasil AI atau Input Manual)"
+          label="Topik / Materi Bahasa Inggris (Bebas / Pilih Langsung)"
           placeholder="Contoh: Procedure Text — How to Make Fried Rice"
         />
 
         <TpFieldWithPicker
           documents={documents}
           kelas={kelas}
+          semester={semester}
           selectedTps={selectedTps}
           onChangeTps={setSelectedTps}
-          label="Tujuan Pembelajaran (TP) Acuan LKPD"
+          label="Tujuan Pembelajaran / ATP Acuan LKPD (Opsional)"
         />
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2 pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2 pt-1 flex-wrap">
           <button
             type="button"
-            onClick={() => setShowPromptModal(true)}
-            className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100 transition-colors cursor-pointer whitespace-nowrap"
+            onClick={() => setShowPromptPanel((v) => !v)}
+            className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+              showPromptPanel
+                ? 'border-violet-500 bg-violet-600 text-white'
+                : 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100'
+            }`}
           >
-            <Copy className="w-4 h-4" />
-            Salin Prompt
+            <FileCode2 className="w-4 h-4" />
+            {showPromptPanel ? 'Tutup Prompt' : 'Tampilkan Prompt'}
+          </button>
+          <button
+            type="button"
+            onClick={handleQuickCopyPrompt}
+            className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+              promptCopied
+                ? 'border-emerald-500 bg-emerald-600 text-white'
+                : 'border-violet-300 bg-white text-violet-800 hover:bg-violet-50'
+            }`}
+          >
+            {promptCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            {promptCopied ? 'Prompt Tersalin!' : 'Salin Prompt'}
           </button>
           <button
             type="button"
@@ -305,25 +362,72 @@ export function LkpdGeneratorView({
         )}
       </form>
 
+      <InlinePromptPanel
+        open={showPromptPanel}
+        title="Prompt Gemini — Materi Ajar & LKPD"
+        generatedPrompt={generatedPrompt}
+        customPrompt={customPrompt}
+        onCustomPromptChange={setCustomPrompt}
+        onClose={() => setShowPromptPanel(false)}
+        onSaveToArchive={(editedPrompt) => {
+          onSaveDocument({
+            id: `prompt_${Date.now()}`,
+            category: 'prompt',
+            title: `Prompt LKPD — ${topik || `Kelas ${kelas}`}`,
+            subtitle: `Materi & LKPD · Kelas ${kelas}`,
+            kelas,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            data: {
+              jenis: 'lkpd',
+              judul: `Prompt LKPD — ${topik || `Kelas ${kelas}`}`,
+              kelas,
+              semester,
+              topik,
+              promptText: editedPrompt,
+            },
+          });
+        }}
+      />
+
       {data && (
         <div className="space-y-3">
-          <div className="no-print flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setShowTranslation((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              {showTranslation ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              {showTranslation ? 'Terjemahan Ditampilkan' : 'Terjemahan Disembunyikan'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAnswerKey((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              {showAnswerKey ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              {showAnswerKey ? 'Kunci Guru Ditampilkan (Saat Cetak)' : 'Sembunyikan Kunci (Mode Lembar Siswa)'}
-            </button>
+          <div className="no-print flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEditMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                  editMode
+                    ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                    : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                }`}
+              >
+                {editMode ? <Check className="w-3.5 h-3.5" /> : <PenLine className="w-3.5 h-3.5" />}
+                {editMode ? 'Selesai Edit (Pratinjau Cetak)' : 'Edit Materi & LKPD Sebelum Cetak'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTranslation((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                {showTranslation ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                {showTranslation ? 'Terjemahan Ditampilkan' : 'Terjemahan Disembunyikan'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAnswerKey((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                {showAnswerKey ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                {showAnswerKey ? 'Kunci Guru Ditampilkan' : 'Sembunyikan Kunci'}
+              </button>
+            </div>
+            {editMode && (
+              <span className="text-[11px] font-medium text-emerald-700">
+                Mode Edit aktif — setiap perubahan tersimpan otomatis.
+              </span>
+            )}
           </div>
 
           <div className="a4-sheet p-6 sm:p-10 print-container">
@@ -331,7 +435,10 @@ export function LkpdGeneratorView({
               onSave={handleSaveChanges}
               savedLabel={savedMsg || undefined}
               onCopy={handleCopy}
-              onPrint={() => printElementDocument(false)}
+              onPrint={() => {
+                setEditMode(false);
+                window.setTimeout(() => printElementDocument(false), 60);
+              }}
               onExportWord={() =>
                 exportHtmlToWord(`LKPD_Kelas_${data.kelas}_${data.topik.replace(/\s+/g, '_')}`, buildWordBody(data), profile)
               }
@@ -351,14 +458,23 @@ export function LkpdGeneratorView({
               <div className="text-xs font-sans font-semibold tracking-wider uppercase text-[#0f1f4b]">
                 Student Worksheet · Lembar Kerja Peserta Didik (LKPD)
               </div>
-              <h2
-                contentEditable
-                suppressContentEditableWarning
-                onBlur={(e) => setData({ ...data, judul: e.currentTarget.textContent || '' })}
-                className="doc-editable text-lg font-bold text-slate-950 mt-1"
-              >
-                {data.judul}
-              </h2>
+              {editMode ? (
+                <input
+                  type="text"
+                  value={data.judul}
+                  onChange={(e) => setData({ ...data, judul: e.target.value })}
+                  className="no-print mt-1.5 w-full max-w-xl mx-auto px-3 py-1.5 text-center text-base font-bold border border-indigo-300 rounded-md bg-indigo-50/40"
+                />
+              ) : (
+                <h2
+                  contentEditable
+                  suppressContentEditableWarning
+                  onBlur={(e) => setData({ ...data, judul: e.currentTarget.textContent || '' })}
+                  className="doc-editable text-lg font-bold text-slate-950 mt-1"
+                >
+                  {data.judul}
+                </h2>
+              )}
             </div>
 
             {/* Student Identity Box */}
@@ -381,17 +497,81 @@ export function LkpdGeneratorView({
             <div className="space-y-6 text-[12.5px] leading-relaxed">
               {/* Objectives */}
               <section>
-                <h3 className="text-sm font-bold text-slate-900 font-sans mb-1.5">Learning Objectives</h3>
-                <ul className="list-disc pl-5 space-y-0.5">
-                  {data.tujuanBelajar.map((t, i) => (
-                    <li key={i}>{t}</li>
-                  ))}
-                </ul>
+                <div className="flex items-center justify-between mb-1.5">
+                  <h3 className="text-sm font-bold text-slate-900 font-sans">Learning Objectives</h3>
+                  {editMode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setData({ ...data, tujuanBelajar: [...data.tujuanBelajar, ''] })
+                      }
+                      className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Tambah Tujuan
+                    </button>
+                  )}
+                </div>
+                {editMode ? (
+                  <div className="no-print space-y-1.5">
+                    {data.tujuanBelajar.map((t, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={t}
+                          onChange={(e) => {
+                            const next = [...data.tujuanBelajar];
+                            next[i] = e.target.value;
+                            setData({ ...data, tujuanBelajar: next });
+                          }}
+                          className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setData({
+                              ...data,
+                              tujuanBelajar: data.tujuanBelajar.filter((_, idx) => idx !== i),
+                            })
+                          }
+                          aria-label="Hapus tujuan"
+                          className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <ul className="list-disc pl-5 space-y-0.5">
+                    {data.tujuanBelajar.map((t, i) => (
+                      <li key={i}>{t}</li>
+                    ))}
+                  </ul>
+                )}
               </section>
 
               {/* Vocabulary List */}
               <section>
-                <h3 className="text-sm font-bold text-slate-900 font-sans mb-2">A. Vocabulary List</h3>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-sm font-bold text-slate-900 font-sans">A. Vocabulary List</h3>
+                  {editMode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setData({
+                          ...data,
+                          vocabulary: [
+                            ...data.vocabulary,
+                            { word: '', ipa: '', pos: 'n.', meaning: '', example: '' },
+                          ],
+                        })
+                      }
+                      className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Tambah Kosakata
+                    </button>
+                  )}
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse border border-slate-400 text-[12px]">
                     <thead>
@@ -401,16 +581,98 @@ export function LkpdGeneratorView({
                         <th className="border border-slate-400 px-2 py-1.5 text-center w-14">POS</th>
                         <th className="border border-slate-400 px-2.5 py-1.5 text-left">Meaning (ID)</th>
                         <th className="border border-slate-400 px-2.5 py-1.5 text-left">Example Sentence</th>
+                        {editMode && <th className="no-print border border-slate-400 px-1.5 py-1.5 w-8" />}
                       </tr>
                     </thead>
                     <tbody>
                       {data.vocabulary.map((v, i) => (
                         <tr key={i}>
-                          <td className="border border-slate-400 px-2.5 py-1.5 font-semibold">{v.word}</td>
-                          <td className="border border-slate-400 px-2.5 py-1.5 font-mono text-[11px] text-slate-600">{v.ipa}</td>
-                          <td className="border border-slate-400 px-2 py-1.5 text-center italic text-xs">{v.pos}</td>
-                          <td className="border border-slate-400 px-2.5 py-1.5">{v.meaning}</td>
-                          <td className="border border-slate-400 px-2.5 py-1.5 italic">{v.example}</td>
+                          {editMode ? (
+                            <>
+                              <td className="border border-slate-400 p-1">
+                                <input
+                                  type="text"
+                                  value={v.word}
+                                  onChange={(e) => {
+                                    const next = [...data.vocabulary];
+                                    next[i] = { ...next[i], word: e.target.value };
+                                    setData({ ...data, vocabulary: next });
+                                  }}
+                                  className="w-full px-1.5 py-1 text-xs border border-slate-200 rounded font-semibold"
+                                />
+                              </td>
+                              <td className="border border-slate-400 p-1">
+                                <input
+                                  type="text"
+                                  value={v.ipa}
+                                  onChange={(e) => {
+                                    const next = [...data.vocabulary];
+                                    next[i] = { ...next[i], ipa: e.target.value };
+                                    setData({ ...data, vocabulary: next });
+                                  }}
+                                  className="w-full px-1.5 py-1 text-[11px] font-mono border border-slate-200 rounded"
+                                />
+                              </td>
+                              <td className="border border-slate-400 p-1">
+                                <input
+                                  type="text"
+                                  value={v.pos}
+                                  onChange={(e) => {
+                                    const next = [...data.vocabulary];
+                                    next[i] = { ...next[i], pos: e.target.value };
+                                    setData({ ...data, vocabulary: next });
+                                  }}
+                                  className="w-full px-1 py-1 text-center text-xs border border-slate-200 rounded"
+                                />
+                              </td>
+                              <td className="border border-slate-400 p-1">
+                                <input
+                                  type="text"
+                                  value={v.meaning}
+                                  onChange={(e) => {
+                                    const next = [...data.vocabulary];
+                                    next[i] = { ...next[i], meaning: e.target.value };
+                                    setData({ ...data, vocabulary: next });
+                                  }}
+                                  className="w-full px-1.5 py-1 text-xs border border-slate-200 rounded"
+                                />
+                              </td>
+                              <td className="border border-slate-400 p-1">
+                                <input
+                                  type="text"
+                                  value={v.example}
+                                  onChange={(e) => {
+                                    const next = [...data.vocabulary];
+                                    next[i] = { ...next[i], example: e.target.value };
+                                    setData({ ...data, vocabulary: next });
+                                  }}
+                                  className="w-full px-1.5 py-1 text-xs border border-slate-200 rounded"
+                                />
+                              </td>
+                              <td className="no-print border border-slate-400 p-1 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setData({
+                                      ...data,
+                                      vocabulary: data.vocabulary.filter((_, idx) => idx !== i),
+                                    })
+                                  }
+                                  className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="border border-slate-400 px-2.5 py-1.5 font-semibold">{v.word}</td>
+                              <td className="border border-slate-400 px-2.5 py-1.5 font-mono text-[11px] text-slate-600">{v.ipa}</td>
+                              <td className="border border-slate-400 px-2 py-1.5 text-center italic text-xs">{v.pos}</td>
+                              <td className="border border-slate-400 px-2.5 py-1.5">{v.meaning}</td>
+                              <td className="border border-slate-400 px-2.5 py-1.5 italic">{v.example}</td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -420,43 +682,159 @@ export function LkpdGeneratorView({
 
               {/* Grammar Focus */}
               <section className="space-y-2.5">
-                <h3 className="text-sm font-bold text-slate-900 font-sans">B. Grammar Focus</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900 font-sans">B. Grammar Focus</h3>
+                  {editMode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setData({
+                          ...data,
+                          grammarFocus: [
+                            ...data.grammarFocus,
+                            { title: 'Grammar Point', explanation: '', formula: '', examples: [''] },
+                          ],
+                        })
+                      }
+                      className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Tambah Grammar
+                    </button>
+                  )}
+                </div>
                 {data.grammarFocus.map((g, i) => (
-                  <div key={i} className="border border-slate-300 rounded p-3.5 bg-slate-50/70">
-                    <div className="font-bold font-sans text-xs text-[#0f1f4b]">{g.title}</div>
-                    <p className="mt-1">{g.explanation}</p>
-                    <div className="mt-2 font-mono text-xs bg-white border border-slate-200 px-3 py-1.5 rounded text-slate-900">
-                      {g.formula}
-                    </div>
-                    <ul className="list-disc pl-5 mt-2 space-y-0.5 text-xs italic">
-                      {g.examples.map((ex, idx) => (
-                        <li key={idx}>{ex}</li>
-                      ))}
-                    </ul>
+                  <div key={i} className="border border-slate-300 rounded p-3.5 bg-slate-50/70 space-y-2">
+                    {editMode ? (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={g.title}
+                            onChange={(e) => {
+                              const next = [...data.grammarFocus];
+                              next[i] = { ...next[i], title: e.target.value };
+                              setData({ ...data, grammarFocus: next });
+                            }}
+                            placeholder="Judul grammar"
+                            className="flex-1 px-2.5 py-1 text-xs font-bold border border-slate-300 rounded bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setData({
+                                ...data,
+                                grammarFocus: data.grammarFocus.filter((_, idx) => idx !== i),
+                              })
+                            }
+                            className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={g.explanation}
+                          onChange={(e) => {
+                            const next = [...data.grammarFocus];
+                            next[i] = { ...next[i], explanation: e.target.value };
+                            setData({ ...data, grammarFocus: next });
+                          }}
+                          placeholder="Penjelasan"
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={g.formula}
+                          onChange={(e) => {
+                            const next = [...data.grammarFocus];
+                            next[i] = { ...next[i], formula: e.target.value };
+                            setData({ ...data, grammarFocus: next });
+                          }}
+                          placeholder="Pola kalimat / Formula"
+                          className="w-full px-2.5 py-1 text-xs font-mono border border-slate-300 rounded bg-white"
+                        />
+                        <textarea
+                          rows={2}
+                          value={g.examples.join('\n')}
+                          onChange={(e) => {
+                            const next = [...data.grammarFocus];
+                            next[i] = {
+                              ...next[i],
+                              examples: e.target.value.split('\n'),
+                            };
+                            setData({ ...data, grammarFocus: next });
+                          }}
+                          placeholder="Contoh kalimat (1 kalimat per baris)"
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-bold font-sans text-xs text-[#0f1f4b]">{g.title}</div>
+                        <p className="mt-1">{g.explanation}</p>
+                        <div className="mt-2 font-mono text-xs bg-white border border-slate-200 px-3 py-1.5 rounded text-slate-900">
+                          {g.formula}
+                        </div>
+                        <ul className="list-disc pl-5 mt-2 space-y-0.5 text-xs italic">
+                          {g.examples.filter(Boolean).map((ex, idx) => (
+                            <li key={idx}>{ex}</li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
                   </div>
                 ))}
               </section>
 
               {/* Reading Text */}
-              <section>
-                <h3 className="text-sm font-bold text-slate-900 font-sans mb-2">
-                  C. Reading Passage — {data.readingTitle}
-                </h3>
-                <div className="border border-slate-400 p-4 rounded bg-white">
-                  <p
-                    contentEditable
-                    suppressContentEditableWarning
-                    onBlur={(e) => setData({ ...data, readingText: e.currentTarget.textContent || '' })}
-                    className="doc-editable whitespace-pre-line text-[13px] leading-7"
-                  >
-                    {data.readingText}
-                  </p>
-                </div>
-                {showTranslation && data.readingTranslation && (
-                  <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700 italic">
-                    <span className="font-sans font-semibold not-italic text-slate-800">Terjemahan: </span>
-                    {data.readingTranslation}
-                  </div>
+              <section className="space-y-2">
+                {editMode ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900 font-sans shrink-0">C. Reading Passage —</h3>
+                      <input
+                        type="text"
+                        value={data.readingTitle}
+                        onChange={(e) => setData({ ...data, readingTitle: e.target.value })}
+                        className="flex-1 px-2.5 py-1 text-xs font-bold border border-slate-300 rounded bg-white"
+                      />
+                    </div>
+                    <textarea
+                      rows={6}
+                      value={data.readingText}
+                      onChange={(e) => setData({ ...data, readingText: e.target.value })}
+                      className="w-full p-3 text-[13px] leading-relaxed border border-slate-300 rounded bg-white"
+                    />
+                    <textarea
+                      rows={3}
+                      value={data.readingTranslation}
+                      onChange={(e) => setData({ ...data, readingTranslation: e.target.value })}
+                      placeholder="Terjemahan Bahasa Indonesia (opsional)"
+                      className="w-full p-2.5 text-xs border border-slate-300 rounded bg-slate-50"
+                    />
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-sm font-bold text-slate-900 font-sans mb-2">
+                      C. Reading Passage — {data.readingTitle}
+                    </h3>
+                    <div className="border border-slate-400 p-4 rounded bg-white">
+                      <p
+                        contentEditable
+                        suppressContentEditableWarning
+                        onBlur={(e) => setData({ ...data, readingText: e.currentTarget.textContent || '' })}
+                        className="doc-editable whitespace-pre-line text-[13px] leading-7"
+                      >
+                        {data.readingText}
+                      </p>
+                    </div>
+                    {showTranslation && data.readingTranslation && (
+                      <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700 italic">
+                        <span className="font-sans font-semibold not-italic text-slate-800">Terjemahan: </span>
+                        {data.readingTranslation}
+                      </div>
+                    )}
+                  </>
                 )}
               </section>
 
@@ -465,28 +843,138 @@ export function LkpdGeneratorView({
                 <h3 className="text-sm font-bold text-slate-900 font-sans mb-1.5">
                   D. Ice Breaking / Warm-Up Activity
                 </h3>
-                <p className="border border-slate-300 bg-amber-50/40 rounded p-3 text-xs leading-relaxed">
-                  {data.iceBreaking}
-                </p>
+                {editMode ? (
+                  <textarea
+                    rows={3}
+                    value={data.iceBreaking}
+                    onChange={(e) => setData({ ...data, iceBreaking: e.target.value })}
+                    className="w-full p-2.5 text-xs border border-slate-300 rounded bg-amber-50/40"
+                  />
+                ) : (
+                  <p className="border border-slate-300 bg-amber-50/40 rounded p-3 text-xs leading-relaxed">
+                    {data.iceBreaking}
+                  </p>
+                )}
               </section>
 
               {/* Worksheet Activities */}
               <section className="space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 font-sans">E. Interactive Worksheet Activities</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900 font-sans">E. Interactive Worksheet Activities</h3>
+                  {editMode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setData({
+                          ...data,
+                          activities: [
+                            ...data.activities,
+                            {
+                              part: `Activity ${data.activities.length + 1}`,
+                              title: 'New Activity',
+                              type: 'Individual',
+                              instruction: '',
+                              items: [''],
+                            },
+                          ],
+                        })
+                      }
+                      className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Tambah Aktivitas
+                    </button>
+                  )}
+                </div>
                 {data.activities.map((a, i) => (
-                  <div key={i} className="border border-slate-300 rounded p-4 print-avoid-break">
-                    <div className="font-bold font-sans text-xs text-[#0f1f4b]">
-                      {a.part}: {a.title} · <span className="font-normal text-slate-600">{a.type}</span>
-                    </div>
-                    <p className="italic text-xs text-slate-700 mt-1 mb-2.5">{a.instruction}</p>
-                    <ol className="list-decimal pl-5 space-y-2.5 text-[12.5px]">
-                      {a.items.map((it, idx) => (
-                        <li key={idx}>
-                          <span>{it}</span>
-                          <div className="mt-1.5 border-b border-dotted border-slate-400 h-4" />
-                        </li>
-                      ))}
-                    </ol>
+                  <div key={i} className="border border-slate-300 rounded p-4 print-avoid-break space-y-2">
+                    {editMode ? (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            value={a.part}
+                            onChange={(e) => {
+                              const next = [...data.activities];
+                              next[i] = { ...next[i], part: e.target.value };
+                              setData({ ...data, activities: next });
+                            }}
+                            placeholder="Activity 1"
+                            className="sm:col-span-3 px-2 py-1 text-xs font-bold border border-slate-300 rounded bg-white"
+                          />
+                          <input
+                            type="text"
+                            value={a.title}
+                            onChange={(e) => {
+                              const next = [...data.activities];
+                              next[i] = { ...next[i], title: e.target.value };
+                              setData({ ...data, activities: next });
+                            }}
+                            placeholder="Judul aktivitas"
+                            className="sm:col-span-5 px-2 py-1 text-xs font-semibold border border-slate-300 rounded bg-white"
+                          />
+                          <input
+                            type="text"
+                            value={a.type}
+                            onChange={(e) => {
+                              const next = [...data.activities];
+                              next[i] = { ...next[i], type: e.target.value };
+                              setData({ ...data, activities: next });
+                            }}
+                            placeholder="Pair/Group/Individual"
+                            className="sm:col-span-3 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setData({
+                                ...data,
+                                activities: data.activities.filter((_, idx) => idx !== i),
+                              })
+                            }
+                            className="sm:col-span-1 p-1.5 text-slate-400 hover:text-red-600 cursor-pointer flex justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={a.instruction}
+                          onChange={(e) => {
+                            const next = [...data.activities];
+                            next[i] = { ...next[i], instruction: e.target.value };
+                            setData({ ...data, activities: next });
+                          }}
+                          placeholder="Instruksi pengerjaan"
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                        />
+                        <textarea
+                          rows={3}
+                          value={a.items.join('\n')}
+                          onChange={(e) => {
+                            const next = [...data.activities];
+                            next[i] = { ...next[i], items: e.target.value.split('\n') };
+                            setData({ ...data, activities: next });
+                          }}
+                          placeholder="Daftar soal/langkah (1 per baris)"
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-bold font-sans text-xs text-[#0f1f4b]">
+                          {a.part}: {a.title} · <span className="font-normal text-slate-600">{a.type}</span>
+                        </div>
+                        <p className="italic text-xs text-slate-700 mt-1 mb-2.5">{a.instruction}</p>
+                        <ol className="list-decimal pl-5 space-y-2.5 text-[12.5px]">
+                          {a.items.filter(Boolean).map((it, idx) => (
+                            <li key={idx}>
+                              <span>{it}</span>
+                              <div className="mt-1.5 border-b border-dotted border-slate-400 h-4" />
+                            </li>
+                          ))}
+                        </ol>
+                      </>
+                    )}
                   </div>
                 ))}
               </section>
@@ -497,11 +985,21 @@ export function LkpdGeneratorView({
                   <h3 className="text-sm font-bold text-slate-900 font-sans mb-2">
                     Teacher&apos;s Guide — Kunci Jawaban
                   </h3>
-                  <ol className="list-decimal pl-5 space-y-1 text-xs">
-                    {data.answerKey.map((k, i) => (
-                      <li key={i}>{k}</li>
-                    ))}
-                  </ol>
+                  {editMode ? (
+                    <textarea
+                      rows={4}
+                      value={data.answerKey.join('\n')}
+                      onChange={(e) => setData({ ...data, answerKey: e.target.value.split('\n') })}
+                      placeholder="1 kunci jawaban per baris"
+                      className="w-full p-2.5 text-xs border border-slate-300 rounded bg-white"
+                    />
+                  ) : (
+                    <ol className="list-decimal pl-5 space-y-1 text-xs">
+                      {data.answerKey.filter(Boolean).map((k, i) => (
+                        <li key={i}>{k}</li>
+                      ))}
+                    </ol>
+                  )}
                 </section>
               )}
             </div>
@@ -510,39 +1008,6 @@ export function LkpdGeneratorView({
           </div>
         </div>
       )}
-
-      <QuickPromptModal
-        open={showPromptModal}
-        title="Prompt Gemini — Materi Ajar & LKPD"
-        initialPrompt={buildLkpdPrompt({
-          kelas,
-          semester,
-          topik,
-          bahasa,
-          jenisAktivitas,
-          tujuanPembelajaran: selectedTps,
-        })}
-        onClose={() => setShowPromptModal(false)}
-        onSaveToArchive={(editedPrompt) => {
-          onSaveDocument({
-            id: `prompt_${Date.now()}`,
-            category: 'prompt',
-            title: `Prompt LKPD — ${topik || `Kelas ${kelas}`}`,
-            subtitle: `Materi & LKPD · Kelas ${kelas}`,
-            kelas,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            data: {
-              jenis: 'lkpd',
-              judul: `Prompt LKPD — ${topik || `Kelas ${kelas}`}`,
-              kelas,
-              semester,
-              topik,
-              promptText: editedPrompt,
-            },
-          });
-        }}
-      />
     </div>
   );
 }

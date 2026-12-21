@@ -9,12 +9,18 @@ import {
   FileSpreadsheet,
   Layers,
   Copy,
+  Check,
+  Plus,
+  Trash2,
+  BookOpen,
+  FileCode2,
 } from 'lucide-react';
 import type {
   ModulData,
   ModulLkpdRef,
   ModulPertemuan,
   SavedDocument,
+  SavedPromptData,
   SchoolProfile,
 } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
@@ -23,7 +29,8 @@ import { copyPlainText, exportHtmlToWord, printElementDocument } from '../utils/
 import { ProfilLulusanDropdown } from './ProfilLulusanDropdown';
 import { MateriFieldWithPicker, TpFieldWithPicker } from './SavedSourcePicker';
 import { normalizeKelas } from '../utils/docPickers';
-import { QuickPromptModal } from './QuickPromptModal';
+import { InlinePromptPanel } from './InlinePromptPanel';
+import { LkpdGeneratorView } from './LkpdGeneratorView';
 import { buildModulPrompt } from '../utils/promptBuilder';
 
 const GENRE_OPTIONS = [
@@ -213,13 +220,17 @@ export function ModulAjarView({
     'Komunikasi',
   ]);
 
+  const [activeMainTab, setActiveMainTab] = useState<'modul' | 'lkpd'>('modul');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [data, setData] = useState<ModulData | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
   const [activeMeetingTab, setActiveMeetingTab] = useState<'all' | number>('all');
-  const [showPromptModal, setShowPromptModal] = useState(false);
+  const [showPromptPanel, setShowPromptPanel] = useState(false);
+  const [customPrompt, setCustomPrompt] = useState<string | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
+  const [editMode, setEditMode] = useState(false);
 
   const allLkpdDocs = useMemo(
     () => documents.filter((d) => d.category === 'lkpd'),
@@ -274,7 +285,22 @@ export function ModulAjarView({
   };
 
   useEffect(() => {
-    if (initialDoc && initialDoc.category === 'modul') {
+    if (!initialDoc) return;
+    if (initialDoc.category === 'lkpd') {
+      setActiveMainTab('lkpd');
+      return;
+    }
+    if (initialDoc.category === 'prompt') {
+      const p = initialDoc.data as SavedPromptData | undefined;
+      setActiveMainTab('modul');
+      if (p?.promptText) {
+        setCustomPrompt(p.promptText);
+      }
+      setShowPromptPanel(true);
+      return;
+    }
+    if (initialDoc.category === 'modul') {
+      setActiveMainTab('modul');
       const d = initialDoc.data as ModulData;
       setData(d);
       setDocId(initialDoc.id);
@@ -478,8 +504,9 @@ export function ModulAjarView({
     setData(manual);
     setDocId(null);
     setActiveMeetingTab('all');
+    setEditMode(true);
     setError('');
-    setSavedMsg('Mode isi sendiri siap diedit. Klik setiap bagian untuk mengubah, lalu Simpan.');
+    setSavedMsg('Mode isi sendiri siap diedit. Ubah bagian mana saja, lalu klik Simpan atau Cetak.');
   };
 
   const handleSaveChanges = () => {
@@ -686,6 +713,53 @@ export function ModulAjarView({
     await copyPlainText(text);
   };
 
+  const generatedPrompt = useMemo(() => {
+    const { rencanaPertemuan, lkpdReferensi } = buildLkpdPayload();
+    return buildModulPrompt({
+      kelas,
+      semester,
+      genre,
+      topik,
+      jumlahPertemuan,
+      durasiPerPertemuan,
+      materiTerkait,
+      tujuanPembelajaran: selectedTps,
+      pendekatanPembelajaran,
+      modelPembelajaran,
+      integrasiSsk,
+      temaSsk: integrasiSsk ? temaSsk : undefined,
+      fokusSsk: integrasiSsk ? fokusSsk : undefined,
+      rubrikSkill,
+      profilPelajar: selectedProfil,
+      rencanaPertemuan,
+      lkpdList: lkpdReferensi.map((l) => l.judul),
+    });
+  }, [
+    kelas,
+    semester,
+    genre,
+    topik,
+    jumlahPertemuan,
+    durasiPerPertemuan,
+    materiTerkait,
+    selectedTps,
+    pendekatanPembelajaran,
+    modelPembelajaran,
+    integrasiSsk,
+    temaSsk,
+    fokusSsk,
+    rubrikSkill,
+    selectedProfil,
+    meetingPlans,
+    documents,
+  ]);
+
+  const handleQuickCopyPrompt = async () => {
+    await copyPlainText(customPrompt !== null ? customPrompt : generatedPrompt);
+    setPromptCopied(true);
+    window.setTimeout(() => setPromptCopied(false), 2000);
+  };
+
   const renderedMeetings = data ? getNormalizedPertemuan(data) : [];
   const visibleMeetings =
     activeMeetingTab === 'all'
@@ -694,14 +768,68 @@ export function ModulAjarView({
 
   return (
     <div className="space-y-6">
-      <div className="no-print">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Generator Modul Ajar Bahasa Inggris
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Pilih pendekatan <strong>Pembelajaran Mendalam</strong> atau <strong>Berbasis STEM</strong>, atur pertemuan &amp; LKPD, dan dapatkan modul ajar sederhana yang mudah dipahami serta siap cetak.
-        </p>
+      <div className="no-print space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Modul Ajar, Materi &amp; LKPD
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Satu ruang kerja terpadu untuk menyusun Modul Ajar, Materi Ajar &amp; LKPD, melihat/menyalin prompt Gemini, serta mengedit hasil dokumen sebelum dicetak.
+          </p>
+        </div>
+
+        {/* Unified Tab Bar: Modul Ajar | Materi Ajar & LKPD */}
+        <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-slate-200/80 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('modul')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+              activeMainTab === 'modul'
+                ? 'bg-[#0f1f4b] text-white shadow-xs'
+                : 'text-slate-700 hover:text-slate-950 hover:bg-white/60'
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            Modul Ajar
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('lkpd')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+              activeMainTab === 'lkpd'
+                ? 'bg-[#0f1f4b] text-white shadow-xs'
+                : 'text-slate-700 hover:text-slate-950 hover:bg-white/60'
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Materi Ajar &amp; LKPD
+            {allLkpdDocs.length > 0 && (
+              <span
+                className={`px-1.5 py-0.5 text-[10px] font-mono rounded-md ${
+                  activeMainTab === 'lkpd'
+                    ? 'bg-white/20 text-amber-200'
+                    : 'bg-white text-slate-600'
+                }`}
+              >
+                {allLkpdDocs.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
+
+      {activeMainTab === 'lkpd' && (
+        <LkpdGeneratorView
+          embedded
+          profile={profile}
+          documents={documents}
+          initialDoc={initialDoc?.category === 'lkpd' ? initialDoc : null}
+          onSaveDocument={onSaveDocument}
+        />
+      )}
+
+      {activeMainTab === 'modul' && (
+        <>
 
       <form
         onSubmit={handleGenerate}
@@ -761,9 +889,10 @@ export function ModulAjarView({
             <MateriFieldWithPicker
               documents={documents}
               kelas={kelas}
+              semester={semester}
               value={topik}
               onChange={setTopik}
-              label="Topik / Judul Utama (Hasil AI atau Input Manual)"
+              label="Topik / Judul Utama (Bebas / Pilih Langsung)"
               placeholder="Contoh: My Unforgettable Holiday"
             />
           </div>
@@ -883,7 +1012,15 @@ export function ModulAjarView({
                     {plan.lkpdMode === 'saved' && (
                       classLkpdDocs.length === 0 ? (
                         <p className="text-[11px] text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded-md px-2.5 py-2">
-                          Belum ada LKPD tersimpan khusus Kelas {kelas}. Buat di menu <strong>Materi &amp; LKPD</strong> atau pilih mode <strong>Manual</strong>.
+                          Belum ada LKPD tersimpan khusus Kelas {kelas}.{' '}
+                          <button
+                            type="button"
+                            onClick={() => setActiveMainTab('lkpd')}
+                            className="font-semibold text-[#0f1f4b] underline cursor-pointer"
+                          >
+                            Buat di tab Materi Ajar &amp; LKPD
+                          </button>{' '}
+                          atau pilih mode <strong>Manual</strong>.
                         </p>
                       ) : (
                         <select
@@ -921,9 +1058,10 @@ export function ModulAjarView({
         <TpFieldWithPicker
           documents={documents}
           kelas={kelas}
+          semester={semester}
           selectedTps={selectedTps}
           onChangeTps={setSelectedTps}
-          label="Tujuan Pembelajaran (TP) Acuan Modul Ajar"
+          label="Tujuan Pembelajaran / ATP Acuan (Opsional)"
         />
 
         {/* Model, Pendekatan & Integrasi SSK */}
@@ -1022,14 +1160,30 @@ export function ModulAjarView({
               </p>
             )}
           </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:mt-5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 lg:mt-5 shrink-0">
             <button
               type="button"
-              onClick={() => setShowPromptModal(true)}
-              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100 transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => setShowPromptPanel((v) => !v)}
+              className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                showPromptPanel
+                  ? 'border-violet-500 bg-violet-600 text-white'
+                  : 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100'
+              }`}
             >
-              <Copy className="w-4 h-4" />
-              Salin Prompt
+              <FileCode2 className="w-4 h-4" />
+              {showPromptPanel ? 'Tutup Prompt' : 'Tampilkan Prompt'}
+            </button>
+            <button
+              type="button"
+              onClick={handleQuickCopyPrompt}
+              className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                promptCopied
+                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  : 'border-violet-300 bg-white text-violet-800 hover:bg-violet-50'
+              }`}
+            >
+              {promptCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {promptCopied ? 'Prompt Tersalin!' : 'Salin Prompt'}
             </button>
             <button
               type="button"
@@ -1058,8 +1212,63 @@ export function ModulAjarView({
         )}
       </form>
 
+      <InlinePromptPanel
+        open={showPromptPanel}
+        title="Prompt Gemini — Modul Ajar Bahasa Inggris"
+        generatedPrompt={generatedPrompt}
+        customPrompt={customPrompt}
+        onCustomPromptChange={setCustomPrompt}
+        onClose={() => setShowPromptPanel(false)}
+        onSaveToArchive={(editedPrompt) => {
+          onSaveDocument({
+            id: `prompt_${Date.now()}`,
+            category: 'prompt',
+            title: `Prompt Modul Ajar — ${topik || genre}`,
+            subtitle: `Modul Ajar · Kelas ${kelas} · ${jumlahPertemuan} Pertemuan`,
+            kelas,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            data: {
+              jenis: 'modul',
+              judul: `Prompt Modul Ajar — ${topik || genre}`,
+              kelas,
+              semester,
+              topik,
+              promptText: editedPrompt,
+            },
+          });
+        }}
+      />
+
       {data && (
-        <div className="a4-sheet p-6 sm:p-10 print-container space-y-6">
+        <div className="space-y-3">
+          <div className="no-print flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs text-amber-950">
+              <PenLine className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                {editMode
+                  ? 'Mode Edit aktif: ubah identitas, tujuan, materi, langkah per pertemuan, asesmen, hingga rubrik sebelum dicetak. Perubahan tersimpan otomatis.'
+                  : 'Anda dapat mengedit seluruh isi hasil modul sebelum dicetak atau diunduh ke Word.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMeetingTab('all');
+                setEditMode((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                editMode
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'bg-[#0f1f4b] text-white hover:bg-[#19306e]'
+              }`}
+            >
+              {editMode ? <Check className="w-3.5 h-3.5" /> : <PenLine className="w-3.5 h-3.5 text-amber-300" />}
+              {editMode ? 'Selesai Edit (Pratinjau Cetak)' : 'Edit Hasil Modul'}
+            </button>
+          </div>
+
+          <div className="a4-sheet p-6 sm:p-10 print-container space-y-6">
           <DocActionBar
             onSave={handleSaveChanges}
             savedLabel={savedMsg || undefined}
@@ -1067,8 +1276,9 @@ export function ModulAjarView({
             previewTitle={`Pratinjau Modul Ajar Kelas ${data.kelas} — ${data.topik}`}
             pdfFilename={`Modul_Ajar_${data.genre.replace(/\s+/g, '_')}_Kls_${data.kelas}`}
             onPrint={() => {
+              setEditMode(false);
               setActiveMeetingTab('all');
-              setTimeout(() => printElementDocument(false), 50);
+              window.setTimeout(() => printElementDocument(false), 60);
             }}
             onExportWord={() =>
               exportHtmlToWord(
@@ -1086,14 +1296,23 @@ export function ModulAjarView({
             <div className="font-sans text-[11px] font-bold uppercase tracking-widest text-[#0f1f4b]">
               Modul Ajar Bahasa Inggris · Fase D
             </div>
-            <h2
-              contentEditable
-              suppressContentEditableWarning
-              onBlur={(e) => setData({ ...data, judul: e.currentTarget.textContent || '' })}
-              className="doc-editable text-lg sm:text-xl font-bold text-slate-950 leading-snug"
-            >
-              {data.judul}
-            </h2>
+            {editMode ? (
+              <input
+                type="text"
+                value={data.judul}
+                onChange={(e) => setData({ ...data, judul: e.target.value })}
+                className="no-print w-full max-w-2xl mx-auto px-3 py-1.5 text-center text-base sm:text-lg font-bold border border-indigo-300 rounded-md bg-indigo-50/40"
+              />
+            ) : (
+              <h2
+                contentEditable
+                suppressContentEditableWarning
+                onBlur={(e) => setData({ ...data, judul: e.currentTarget.textContent || '' })}
+                className="doc-editable text-lg sm:text-xl font-bold text-slate-950 leading-snug"
+              >
+                {data.judul}
+              </h2>
+            )}
             <p className="font-sans text-xs text-slate-600">
               Kelas {data.kelas} · Semester {data.semester} · {renderedMeetings.length} Pertemuan ({data.alokasiWaktu}) ·{' '}
               <strong className="text-slate-800">{normalizeApproachLabel(data.pendekatanPembelajaran)}</strong>
@@ -1117,62 +1336,206 @@ export function ModulAjarView({
                     </tr>
                     <tr>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Kelas / Semester</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">Kelas {data.kelas} / {data.semester} (Fase D)</td>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
+                        {editMode ? (
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={data.kelas}
+                              onChange={(e) => setData({ ...data, kelas: e.target.value })}
+                              className="w-16 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                            <select
+                              value={data.semester}
+                              onChange={(e) => setData({ ...data, semester: e.target.value })}
+                              className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              <option value="Ganjil">Ganjil</option>
+                              <option value="Genap">Genap</option>
+                            </select>
+                          </div>
+                        ) : (
+                          <>Kelas {data.kelas} / {data.semester} (Fase D)</>
+                        )}
+                      </td>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Genre / Topik</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">{data.genre} — {data.topik}</td>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
+                        {editMode ? (
+                          <div className="flex flex-col gap-1">
+                            <input
+                              type="text"
+                              value={data.genre}
+                              onChange={(e) => setData({ ...data, genre: e.target.value })}
+                              placeholder="Genre"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                            <input
+                              type="text"
+                              value={data.topik}
+                              onChange={(e) => setData({ ...data, topik: e.target.value })}
+                              placeholder="Topik"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                          </div>
+                        ) : (
+                          <>{data.genre} — {data.topik}</>
+                        )}
+                      </td>
                     </tr>
                     <tr>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Pendekatan</th>
                       <td className="border border-slate-400 px-3 py-1.5 font-semibold text-[#0f1f4b]">
-                        {normalizeApproachLabel(data.pendekatanPembelajaran)}
+                        {editMode ? (
+                          <select
+                            value={normalizeApproachLabel(data.pendekatanPembelajaran)}
+                            onChange={(e) => setData({ ...data, pendekatanPembelajaran: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white font-normal text-slate-900"
+                          >
+                            {PENDEKATAN_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          normalizeApproachLabel(data.pendekatanPembelajaran)
+                        )}
                       </td>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Model</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">{data.modelPembelajaran}</td>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
+                        {editMode ? (
+                          <input
+                            type="text"
+                            value={data.modelPembelajaran}
+                            onChange={(e) => setData({ ...data, modelPembelajaran: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          data.modelPembelajaran
+                        )}
+                      </td>
                     </tr>
                     <tr>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Alokasi Waktu</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">{renderedMeetings.length} Pertemuan ({data.alokasiWaktu})</td>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
+                        {editMode ? (
+                          <input
+                            type="text"
+                            value={data.alokasiWaktu}
+                            onChange={(e) => setData({ ...data, alokasiWaktu: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <>{renderedMeetings.length} Pertemuan ({data.alokasiWaktu})</>
+                        )}
+                      </td>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Target Siswa</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">{data.targetPesertaDidik}</td>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
+                        {editMode ? (
+                          <input
+                            type="text"
+                            value={data.targetPesertaDidik}
+                            onChange={(e) => setData({ ...data, targetPesertaDidik: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          data.targetPesertaDidik
+                        )}
+                      </td>
                     </tr>
                     <tr>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Profil Lulusan</th>
                       <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900">
-                        {data.profilPelajar.join(', ')}
+                        {editMode ? (
+                          <input
+                            type="text"
+                            value={data.profilPelajar.join(', ')}
+                            onChange={(e) =>
+                              setData({
+                                ...data,
+                                profilPelajar: e.target.value
+                                  .split(',')
+                                  .map((x) => x.trim())
+                                  .filter(Boolean),
+                              })
+                            }
+                            placeholder="Pisahkan dengan koma"
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          data.profilPelajar.join(', ')
+                        )}
                       </td>
                     </tr>
                     <tr>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Kompetensi Awal</th>
                       <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif">
-                        <div
-                          contentEditable
-                          suppressContentEditableWarning
-                          onBlur={(e) => setData({ ...data, kompetensiAwal: e.currentTarget.textContent || '' })}
-                          className="doc-editable"
-                        >
-                          {data.kompetensiAwal}
-                        </div>
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.kompetensiAwal}
+                            onChange={(e) => setData({ ...data, kompetensiAwal: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, kompetensiAwal: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
+                          >
+                            {data.kompetensiAwal}
+                          </div>
+                        )}
                       </td>
                     </tr>
                     <tr>
                       <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Sarana &amp; Media</th>
                       <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif">
-                        <div
-                          contentEditable
-                          suppressContentEditableWarning
-                          onBlur={(e) => setData({ ...data, saranaPrasarana: e.currentTarget.textContent || '' })}
-                          className="doc-editable"
-                        >
-                          {data.saranaPrasarana}
-                        </div>
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.saranaPrasarana}
+                            onChange={(e) => setData({ ...data, saranaPrasarana: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, saranaPrasarana: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
+                          >
+                            {data.saranaPrasarana}
+                          </div>
+                        )}
                       </td>
                     </tr>
                     {data.integrasiSsk && (
                       <tr>
                         <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Integrasi SSK</th>
                         <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif">
-                          <strong>{data.temaSsk || 'Sekolah Siaga Kependudukan'}</strong>
-                          {data.catatanSsk ? ` — ${data.catatanSsk}` : ''}
+                          {editMode ? (
+                            <div className="space-y-1 font-sans">
+                              <input
+                                type="text"
+                                value={data.temaSsk || ''}
+                                onChange={(e) => setData({ ...data, temaSsk: e.target.value })}
+                                placeholder="Tema SSK"
+                                className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                              />
+                              <input
+                                type="text"
+                                value={data.catatanSsk || ''}
+                                onChange={(e) => setData({ ...data, catatanSsk: e.target.value })}
+                                placeholder="Catatan integrasi SSK"
+                                className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                              />
+                            </div>
+                          ) : (
+                            <>
+                              <strong>{data.temaSsk || 'Sekolah Siaga Kependudukan'}</strong>
+                              {data.catatanSsk ? ` — ${data.catatanSsk}` : ''}
+                            </>
+                          )}
                         </td>
                       </tr>
                     )}
@@ -1189,50 +1552,224 @@ export function ModulAjarView({
 
               <div className="space-y-3 pl-0.5">
                 <div>
-                  <div className="font-sans text-xs font-bold text-slate-900 mb-1">1. Tujuan Pembelajaran</div>
-                  <ol className="list-decimal pl-5 space-y-1 text-slate-800">
-                    {data.tujuanPembelajaran.map((t, i) => (
-                      <li key={i}>{t}</li>
-                    ))}
-                  </ol>
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="font-sans text-xs font-bold text-slate-900">1. Tujuan Pembelajaran</div>
+                    {editMode && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setData({ ...data, tujuanPembelajaran: [...data.tujuanPembelajaran, ''] })
+                        }
+                        className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" /> Tambah TP
+                      </button>
+                    )}
+                  </div>
+                  {editMode ? (
+                    <div className="no-print space-y-1.5">
+                      {data.tujuanPembelajaran.map((t, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <span className="text-xs font-mono text-slate-500 w-5">{i + 1}.</span>
+                          <input
+                            type="text"
+                            value={t}
+                            onChange={(e) => {
+                              const next = [...data.tujuanPembelajaran];
+                              next[i] = e.target.value;
+                              setData({ ...data, tujuanPembelajaran: next });
+                            }}
+                            className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setData({
+                                ...data,
+                                tujuanPembelajaran: data.tujuanPembelajaran.filter((_, idx) => idx !== i),
+                              })
+                            }
+                            aria-label="Hapus TP"
+                            className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <ol className="list-decimal pl-5 space-y-1 text-slate-800">
+                      {data.tujuanPembelajaran.filter(Boolean).map((t, i) => (
+                        <li key={i}>{t}</li>
+                      ))}
+                    </ol>
+                  )}
                 </div>
 
                 <div>
                   <div className="font-sans text-xs font-bold text-slate-900 mb-1">2. Pemahaman Bermakna</div>
-                  <p
-                    contentEditable
-                    suppressContentEditableWarning
-                    onBlur={(e) => setData({ ...data, pemahamanBermakna: e.currentTarget.textContent || '' })}
-                    className="doc-editable text-slate-800"
-                  >
-                    {data.pemahamanBermakna}
-                  </p>
+                  {editMode ? (
+                    <textarea
+                      rows={2}
+                      value={data.pemahamanBermakna}
+                      onChange={(e) => setData({ ...data, pemahamanBermakna: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                    />
+                  ) : (
+                    <p
+                      contentEditable
+                      suppressContentEditableWarning
+                      onBlur={(e) => setData({ ...data, pemahamanBermakna: e.currentTarget.textContent || '' })}
+                      className="doc-editable text-slate-800"
+                    >
+                      {data.pemahamanBermakna}
+                    </p>
+                  )}
                 </div>
 
                 <div>
-                  <div className="font-sans text-xs font-bold text-slate-900 mb-1">3. Pertanyaan Pemantik</div>
-                  <ul className="list-disc pl-5 space-y-0.5 text-slate-800 italic">
-                    {data.pertanyaanPemantik.map((q, i) => (
-                      <li key={i}>&ldquo;{q}&rdquo;</li>
-                    ))}
-                  </ul>
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="font-sans text-xs font-bold text-slate-900">3. Pertanyaan Pemantik</div>
+                    {editMode && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setData({ ...data, pertanyaanPemantik: [...data.pertanyaanPemantik, ''] })
+                        }
+                        className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" /> Tambah Pertanyaan
+                      </button>
+                    )}
+                  </div>
+                  {editMode ? (
+                    <div className="no-print space-y-1.5">
+                      {data.pertanyaanPemantik.map((q, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={q}
+                            onChange={(e) => {
+                              const next = [...data.pertanyaanPemantik];
+                              next[i] = e.target.value;
+                              setData({ ...data, pertanyaanPemantik: next });
+                            }}
+                            className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setData({
+                                ...data,
+                                pertanyaanPemantik: data.pertanyaanPemantik.filter((_, idx) => idx !== i),
+                              })
+                            }
+                            aria-label="Hapus pertanyaan"
+                            className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <ul className="list-disc pl-5 space-y-0.5 text-slate-800 italic">
+                      {data.pertanyaanPemantik.filter(Boolean).map((q, i) => (
+                        <li key={i}>&ldquo;{q}&rdquo;</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div>
                   <div className="font-sans text-xs font-bold text-slate-900 mb-1">4. Cakupan Materi Terkait</div>
-                  <p
-                    contentEditable
-                    suppressContentEditableWarning
-                    onBlur={(e) => setData({ ...data, materiTerkait: e.currentTarget.textContent || '' })}
-                    className="doc-editable text-slate-800"
-                  >
-                    {data.materiTerkait || `${data.genre} — ${data.topik} beserta kosakata kunci, struktur bahasa, dan contoh teks sesuai konteks siswa.`}
-                  </p>
+                  {editMode ? (
+                    <textarea
+                      rows={3}
+                      value={data.materiTerkait || ''}
+                      onChange={(e) => setData({ ...data, materiTerkait: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                    />
+                  ) : (
+                    <p
+                      contentEditable
+                      suppressContentEditableWarning
+                      onBlur={(e) => setData({ ...data, materiTerkait: e.currentTarget.textContent || '' })}
+                      className="doc-editable text-slate-800"
+                    >
+                      {data.materiTerkait || `${data.genre} — ${data.topik} beserta kosakata kunci, struktur bahasa, dan contoh teks sesuai konteks siswa.`}
+                    </p>
+                  )}
                 </div>
 
                 <div>
-                  <div className="font-sans text-xs font-bold text-slate-900 mb-1">5. LKPD yang Digunakan</div>
-                  {data.lkpdReferensi && data.lkpdReferensi.length > 0 ? (
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="font-sans text-xs font-bold text-slate-900">5. LKPD yang Digunakan</div>
+                    {editMode && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setData({
+                            ...data,
+                            lkpdReferensi: [
+                              ...(data.lkpdReferensi || []),
+                              { sourceType: 'manual', judul: '', catatan: '' },
+                            ],
+                          })
+                        }
+                        className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" /> Tambah LKPD
+                      </button>
+                    )}
+                  </div>
+                  {editMode ? (
+                    <div className="no-print space-y-1.5">
+                      {(data.lkpdReferensi || []).length === 0 ? (
+                        <p className="text-[11px] text-slate-500 italic">Belum ada referensi LKPD. Klik &ldquo;Tambah LKPD&rdquo; bila diperlukan.</p>
+                      ) : (
+                        (data.lkpdReferensi || []).map((l, idx) => (
+                          <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                            <input
+                              type="text"
+                              value={l.judul}
+                              onChange={(e) => {
+                                const next = [...(data.lkpdReferensi || [])];
+                                next[idx] = { ...next[idx], judul: e.target.value };
+                                setData({ ...data, lkpdReferensi: next });
+                              }}
+                              placeholder="Judul LKPD"
+                              className="sm:col-span-6 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                            />
+                            <input
+                              type="text"
+                              value={l.catatan || ''}
+                              onChange={(e) => {
+                                const next = [...(data.lkpdReferensi || [])];
+                                next[idx] = { ...next[idx], catatan: e.target.value };
+                                setData({ ...data, lkpdReferensi: next });
+                              }}
+                              placeholder="Catatan / Pertemuan"
+                              className="sm:col-span-5 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setData({
+                                  ...data,
+                                  lkpdReferensi: (data.lkpdReferensi || []).filter((_, i) => i !== idx),
+                                })
+                              }
+                              aria-label="Hapus LKPD"
+                              className="sm:col-span-1 p-1.5 text-slate-400 hover:text-red-600 cursor-pointer flex justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ) : data.lkpdReferensi && data.lkpdReferensi.length > 0 ? (
                     <ul className="list-disc pl-5 space-y-0.5 text-slate-800">
                       {data.lkpdReferensi.map((l, idx) => (
                         <li key={`${l.judul}_${idx}`}>
@@ -1254,41 +1791,92 @@ export function ModulAjarView({
                 <h3 className="font-sans text-sm font-bold text-[#0f1f4b]">
                   C. Langkah Pembelajaran per Pertemuan
                 </h3>
-                {renderedMeetings.length > 1 && (
-                  <div className="no-print flex flex-wrap gap-1 font-sans">
+                <div className="no-print flex flex-wrap items-center gap-2 font-sans">
+                  {editMode && (
                     <button
                       type="button"
-                      onClick={() => setActiveMeetingTab('all')}
-                      className={`px-2.5 py-0.5 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
-                        activeMeetingTab === 'all'
-                          ? 'bg-[#0f1f4b] text-white border-[#0f1f4b]'
-                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-                      }`}
+                      onClick={() => {
+                        const nextList: ModulPertemuan[] = [
+                          ...renderedMeetings,
+                          {
+                            pertemuanKe: renderedMeetings.length + 1,
+                            judulPertemuan: 'Pertemuan Baru',
+                            alokasiWaktu: durasiPerPertemuan,
+                            materiPertemuan: '',
+                            tujuanPertemuan: '',
+                            lkpdDigunakan: '',
+                            pendahuluan: ['Salam, doa, presensi, dan apersepsi.'],
+                            inti: [
+                              {
+                                tahap: 'Tahap 1',
+                                judul: 'Aktivitas Utama',
+                                alokasi: '40 menit',
+                                aktivitasGuru: '',
+                                aktivitasSiswa: '',
+                              },
+                            ],
+                            penutup: ['Refleksi, kesimpulan, dan doa penutup.'],
+                          },
+                        ];
+                        setData({ ...data, pertemuanList: nextList, jumlahPertemuan: nextList.length });
+                        setActiveMeetingTab('all');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 cursor-pointer"
                     >
-                      Semua ({renderedMeetings.length})
+                      <Plus className="w-3 h-3" /> Tambah Pertemuan
                     </button>
-                    {renderedMeetings.map((m) => (
+                  )}
+                  {renderedMeetings.length > 1 && (
+                    <div className="flex flex-wrap gap-1">
                       <button
-                        key={m.pertemuanKe}
                         type="button"
-                        onClick={() => setActiveMeetingTab(m.pertemuanKe)}
+                        onClick={() => setActiveMeetingTab('all')}
                         className={`px-2.5 py-0.5 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
-                          activeMeetingTab === m.pertemuanKe
+                          activeMeetingTab === 'all'
                             ? 'bg-[#0f1f4b] text-white border-[#0f1f4b]'
                             : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
                         }`}
                       >
-                        P{m.pertemuanKe}
+                        Semua ({renderedMeetings.length})
                       </button>
-                    ))}
-                  </div>
-                )}
+                      {renderedMeetings.map((m) => (
+                        <button
+                          key={m.pertemuanKe}
+                          type="button"
+                          onClick={() => setActiveMeetingTab(m.pertemuanKe)}
+                          className={`px-2.5 py-0.5 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
+                            activeMeetingTab === m.pertemuanKe
+                              ? 'bg-[#0f1f4b] text-white border-[#0f1f4b]'
+                              : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          P{m.pertemuanKe}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <p className="font-sans text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-sm px-3 py-2">
-                <strong>{getSyntaxHeading(data.pendekatanPembelajaran)}</strong>
-                {data.prinsipMendalam ? ` — ${data.prinsipMendalam}` : ''}
-              </p>
+              {editMode ? (
+                <div className="no-print space-y-1 bg-slate-50 border border-slate-300 rounded-sm px-3 py-2">
+                  <div className="font-sans text-[11px] font-bold text-slate-700">
+                    {getSyntaxHeading(data.pendekatanPembelajaran)}
+                  </div>
+                  <input
+                    type="text"
+                    value={data.prinsipMendalam || ''}
+                    onChange={(e) => setData({ ...data, prinsipMendalam: e.target.value })}
+                    placeholder="Prinsip pendekatan pembelajaran"
+                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                  />
+                </div>
+              ) : (
+                <p className="font-sans text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-sm px-3 py-2">
+                  <strong>{getSyntaxHeading(data.pendekatanPembelajaran)}</strong>
+                  {data.prinsipMendalam ? ` — ${data.prinsipMendalam}` : ''}
+                </p>
+              )}
 
               <div className="space-y-5">
                 {visibleMeetings.map((m) => {
@@ -1300,76 +1888,206 @@ export function ModulAjarView({
                     >
                       {/* Consistent Clean Header */}
                       <div className="bg-[#0f1f4b] text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 font-sans">
-                        <h4 className="text-xs font-bold flex items-center gap-1.5 min-w-0">
+                        <h4 className="text-xs font-bold flex items-center gap-1.5 min-w-0 flex-1">
                           <span className="shrink-0">Pertemuan {m.pertemuanKe}:</span>
-                          <span
-                            contentEditable
-                            suppressContentEditableWarning
-                            onBlur={(e) => updateMeetingField(mIdx, 'judulPertemuan', e.currentTarget.textContent || '')}
-                            className="doc-editable font-semibold"
-                          >
-                            {m.judulPertemuan}
-                          </span>
+                          {editMode ? (
+                            <input
+                              type="text"
+                              value={m.judulPertemuan}
+                              onChange={(e) => updateMeetingField(mIdx, 'judulPertemuan', e.target.value)}
+                              className="flex-1 min-w-[160px] px-2 py-0.5 text-xs font-semibold rounded bg-white text-slate-900"
+                            />
+                          ) : (
+                            <span
+                              contentEditable
+                              suppressContentEditableWarning
+                              onBlur={(e) => updateMeetingField(mIdx, 'judulPertemuan', e.currentTarget.textContent || '')}
+                              className="doc-editable font-semibold"
+                            >
+                              {m.judulPertemuan}
+                            </span>
+                          )}
                         </h4>
-                        <span className="text-[11px] font-mono text-amber-200 shrink-0">
-                          {m.alokasiWaktu}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {editMode ? (
+                            <input
+                              type="text"
+                              value={m.alokasiWaktu}
+                              onChange={(e) => updateMeetingField(mIdx, 'alokasiWaktu', e.target.value)}
+                              className="w-28 px-2 py-0.5 text-[11px] font-mono rounded bg-white text-slate-900"
+                            />
+                          ) : (
+                            <span className="text-[11px] font-mono text-amber-200 shrink-0">
+                              {m.alokasiWaktu}
+                            </span>
+                          )}
+                          {editMode && renderedMeetings.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextList = renderedMeetings
+                                  .filter((_, idx) => idx !== mIdx)
+                                  .map((item, idx) => ({ ...item, pertemuanKe: idx + 1 }));
+                                setData({ ...data, pertemuanList: nextList, jumlahPertemuan: nextList.length });
+                                setActiveMeetingTab('all');
+                              }}
+                              aria-label="Hapus pertemuan"
+                              className="p-1 rounded bg-white/10 text-red-200 hover:bg-red-500 hover:text-white cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       {/* Simple Metadata Strip */}
-                      <div className="bg-slate-50 border-b border-slate-300 px-4 py-2.5 text-xs space-y-1">
-                        <div>
-                          <strong className="font-sans text-slate-700">Materi: </strong>
-                          <span
-                            contentEditable
-                            suppressContentEditableWarning
-                            onBlur={(e) => updateMeetingField(mIdx, 'materiPertemuan', e.currentTarget.textContent || '')}
-                            className="doc-editable text-slate-900"
-                          >
-                            {m.materiPertemuan}
-                          </span>
+                      <div className="bg-slate-50 border-b border-slate-300 px-4 py-2.5 text-xs space-y-1.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+                          <strong className="font-sans text-slate-700 shrink-0 w-16">Materi:</strong>
+                          {editMode ? (
+                            <input
+                              type="text"
+                              value={m.materiPertemuan}
+                              onChange={(e) => updateMeetingField(mIdx, 'materiPertemuan', e.target.value)}
+                              className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                          ) : (
+                            <span
+                              contentEditable
+                              suppressContentEditableWarning
+                              onBlur={(e) => updateMeetingField(mIdx, 'materiPertemuan', e.currentTarget.textContent || '')}
+                              className="doc-editable text-slate-900"
+                            >
+                              {m.materiPertemuan}
+                            </span>
+                          )}
                         </div>
-                        {m.tujuanPertemuan && (
-                          <div>
-                            <strong className="font-sans text-slate-700">Target: </strong>
-                            <span className="text-slate-800">{m.tujuanPertemuan}</span>
+                        {(m.tujuanPertemuan || editMode) && (
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+                            <strong className="font-sans text-slate-700 shrink-0 w-16">Target:</strong>
+                            {editMode ? (
+                              <input
+                                type="text"
+                                value={m.tujuanPertemuan || ''}
+                                onChange={(e) => updateMeetingField(mIdx, 'tujuanPertemuan', e.target.value)}
+                                className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                              />
+                            ) : (
+                              <span className="text-slate-800">{m.tujuanPertemuan}</span>
+                            )}
                           </div>
                         )}
-                        <div>
-                          <strong className="font-sans text-slate-700">LKPD: </strong>
-                          <span
-                            contentEditable
-                            suppressContentEditableWarning
-                            onBlur={(e) => updateMeetingField(mIdx, 'lkpdDigunakan', e.currentTarget.textContent || '')}
-                            className="doc-editable text-slate-900"
-                          >
-                            {m.lkpdDigunakan || 'LKPD sesuai topik pertemuan'}
-                          </span>
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+                          <strong className="font-sans text-slate-700 shrink-0 w-16">LKPD:</strong>
+                          {editMode ? (
+                            <input
+                              type="text"
+                              value={m.lkpdDigunakan || ''}
+                              onChange={(e) => updateMeetingField(mIdx, 'lkpdDigunakan', e.target.value)}
+                              className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                          ) : (
+                            <span
+                              contentEditable
+                              suppressContentEditableWarning
+                              onBlur={(e) => updateMeetingField(mIdx, 'lkpdDigunakan', e.currentTarget.textContent || '')}
+                              className="doc-editable text-slate-900"
+                            >
+                              {m.lkpdDigunakan || 'LKPD sesuai topik pertemuan'}
+                            </span>
+                          )}
                         </div>
                       </div>
 
                       {/* Clear 3-Step Flow */}
                       <div className="p-4 bg-white space-y-3.5 text-xs">
                         <div>
-                          <div className="font-sans font-bold text-slate-900 mb-1">1. Pendahuluan</div>
-                          <ul className="list-disc pl-5 space-y-0.5 text-slate-800">
-                            {m.pendahuluan.map((p, i) => (
-                              <li key={i}>
-                                <span
-                                  contentEditable
-                                  suppressContentEditableWarning
-                                  onBlur={(e) => updateMeetingListItem(mIdx, 'pendahuluan', i, e.currentTarget.textContent || '')}
-                                  className="doc-editable"
-                                >
-                                  {p}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="font-sans font-bold text-slate-900">1. Pendahuluan</div>
+                            {editMode && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const list = [...renderedMeetings];
+                                  list[mIdx] = { ...list[mIdx], pendahuluan: [...list[mIdx].pendahuluan, ''] };
+                                  setData({ ...data, pertemuanList: list, ...(mIdx === 0 ? { pendahuluan: list[mIdx].pendahuluan } : {}) });
+                                }}
+                                className="no-print inline-flex items-center gap-1 text-[10.5px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" /> Tambah Baris
+                              </button>
+                            )}
+                          </div>
+                          {editMode ? (
+                            <div className="no-print space-y-1.5">
+                              {m.pendahuluan.map((p, i) => (
+                                <div key={i} className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={p}
+                                    onChange={(e) => updateMeetingListItem(mIdx, 'pendahuluan', i, e.target.value)}
+                                    className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const list = [...renderedMeetings];
+                                      const nextArr = list[mIdx].pendahuluan.filter((_, idx) => idx !== i);
+                                      list[mIdx] = { ...list[mIdx], pendahuluan: nextArr };
+                                      setData({ ...data, pertemuanList: list, ...(mIdx === 0 ? { pendahuluan: nextArr } : {}) });
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <ul className="list-disc pl-5 space-y-0.5 text-slate-800">
+                              {m.pendahuluan.filter(Boolean).map((p, i) => (
+                                <li key={i}>
+                                  <span
+                                    contentEditable
+                                    suppressContentEditableWarning
+                                    onBlur={(e) => updateMeetingListItem(mIdx, 'pendahuluan', i, e.currentTarget.textContent || '')}
+                                    className="doc-editable"
+                                  >
+                                    {p}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
 
                         <div>
-                          <div className="font-sans font-bold text-slate-900 mb-1.5">2. Kegiatan Inti</div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <div className="font-sans font-bold text-slate-900">2. Kegiatan Inti</div>
+                            {editMode && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const list = [...renderedMeetings];
+                                  const nextSteps = [
+                                    ...list[mIdx].inti,
+                                    {
+                                      tahap: `Tahap ${list[mIdx].inti.length + 1}`,
+                                      judul: 'Langkah Baru',
+                                      alokasi: '15 menit',
+                                      aktivitasGuru: '',
+                                      aktivitasSiswa: '',
+                                    },
+                                  ];
+                                  list[mIdx] = { ...list[mIdx], inti: nextSteps };
+                                  setData({ ...data, pertemuanList: list, ...(mIdx === 0 ? { intiGba: nextSteps } : {}) });
+                                }}
+                                className="no-print inline-flex items-center gap-1 text-[10.5px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" /> Tambah Tahap
+                              </button>
+                            )}
+                          </div>
                           <div className="overflow-x-auto">
                             <table className="w-full border-collapse border border-slate-400 text-[11.5px]">
                               <thead>
@@ -1377,36 +2095,99 @@ export function ModulAjarView({
                                   <th className="border border-slate-400 px-2.5 py-1.5 text-left w-[22%]">Tahap &amp; Waktu</th>
                                   <th className="border border-slate-400 px-2.5 py-1.5 text-left w-[39%]">Aktivitas Guru</th>
                                   <th className="border border-slate-400 px-2.5 py-1.5 text-left w-[39%]">Aktivitas Siswa</th>
+                                  {editMode && <th className="no-print border border-slate-400 px-1 py-1.5 w-8" />}
                                 </tr>
                               </thead>
                               <tbody>
                                 {m.inti.map((g, sIdx) => (
                                   <tr key={sIdx}>
                                     <td className="border border-slate-400 px-2.5 py-2 align-top bg-slate-50/60">
-                                      <div className="font-sans font-bold text-[#0f1f4b]">{g.tahap}</div>
-                                      <div className="text-slate-800 font-medium leading-snug">{g.judul}</div>
-                                      <div className="font-mono text-[10.5px] text-slate-600 mt-0.5">{g.alokasi}</div>
+                                      {editMode ? (
+                                        <div className="space-y-1">
+                                          <input
+                                            type="text"
+                                            value={g.tahap}
+                                            onChange={(e) => updateMeetingStep(mIdx, sIdx, 'tahap', e.target.value)}
+                                            placeholder="Tahap"
+                                            className="w-full px-1.5 py-1 text-[11px] font-bold border border-slate-300 rounded bg-white"
+                                          />
+                                          <input
+                                            type="text"
+                                            value={g.judul}
+                                            onChange={(e) => updateMeetingStep(mIdx, sIdx, 'judul', e.target.value)}
+                                            placeholder="Judul tahap"
+                                            className="w-full px-1.5 py-1 text-[11px] border border-slate-300 rounded bg-white"
+                                          />
+                                          <input
+                                            type="text"
+                                            value={g.alokasi}
+                                            onChange={(e) => updateMeetingStep(mIdx, sIdx, 'alokasi', e.target.value)}
+                                            placeholder="Alokasi"
+                                            className="w-full px-1.5 py-1 text-[10.5px] font-mono border border-slate-300 rounded bg-white"
+                                          />
+                                        </div>
+                                      ) : (
+                                        <>
+                                          <div className="font-sans font-bold text-[#0f1f4b]">{g.tahap}</div>
+                                          <div className="text-slate-800 font-medium leading-snug">{g.judul}</div>
+                                          <div className="font-mono text-[10.5px] text-slate-600 mt-0.5">{g.alokasi}</div>
+                                        </>
+                                      )}
                                     </td>
                                     <td className="border border-slate-400 px-2.5 py-2 align-top text-slate-800 leading-relaxed">
-                                      <div
-                                        contentEditable
-                                        suppressContentEditableWarning
-                                        onBlur={(e) => updateMeetingStep(mIdx, sIdx, 'aktivitasGuru', e.currentTarget.textContent || '')}
-                                        className="doc-editable"
-                                      >
-                                        {g.aktivitasGuru}
-                                      </div>
+                                      {editMode ? (
+                                        <textarea
+                                          rows={3}
+                                          value={g.aktivitasGuru}
+                                          onChange={(e) => updateMeetingStep(mIdx, sIdx, 'aktivitasGuru', e.target.value)}
+                                          className="w-full px-2 py-1 text-[11.5px] border border-slate-300 rounded bg-white"
+                                        />
+                                      ) : (
+                                        <div
+                                          contentEditable
+                                          suppressContentEditableWarning
+                                          onBlur={(e) => updateMeetingStep(mIdx, sIdx, 'aktivitasGuru', e.currentTarget.textContent || '')}
+                                          className="doc-editable"
+                                        >
+                                          {g.aktivitasGuru}
+                                        </div>
+                                      )}
                                     </td>
                                     <td className="border border-slate-400 px-2.5 py-2 align-top text-slate-800 leading-relaxed">
-                                      <div
-                                        contentEditable
-                                        suppressContentEditableWarning
-                                        onBlur={(e) => updateMeetingStep(mIdx, sIdx, 'aktivitasSiswa', e.currentTarget.textContent || '')}
-                                        className="doc-editable"
-                                      >
-                                        {g.aktivitasSiswa}
-                                      </div>
+                                      {editMode ? (
+                                        <textarea
+                                          rows={3}
+                                          value={g.aktivitasSiswa}
+                                          onChange={(e) => updateMeetingStep(mIdx, sIdx, 'aktivitasSiswa', e.target.value)}
+                                          className="w-full px-2 py-1 text-[11.5px] border border-slate-300 rounded bg-white"
+                                        />
+                                      ) : (
+                                        <div
+                                          contentEditable
+                                          suppressContentEditableWarning
+                                          onBlur={(e) => updateMeetingStep(mIdx, sIdx, 'aktivitasSiswa', e.currentTarget.textContent || '')}
+                                          className="doc-editable"
+                                        >
+                                          {g.aktivitasSiswa}
+                                        </div>
+                                      )}
                                     </td>
+                                    {editMode && (
+                                      <td className="no-print border border-slate-400 p-1 text-center align-top">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const list = [...renderedMeetings];
+                                            const nextSteps = list[mIdx].inti.filter((_, idx) => idx !== sIdx);
+                                            list[mIdx] = { ...list[mIdx], inti: nextSteps };
+                                            setData({ ...data, pertemuanList: list, ...(mIdx === 0 ? { intiGba: nextSteps } : {}) });
+                                          }}
+                                          className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </td>
+                                    )}
                                   </tr>
                                 ))}
                               </tbody>
@@ -1415,21 +2196,63 @@ export function ModulAjarView({
                         </div>
 
                         <div>
-                          <div className="font-sans font-bold text-slate-900 mb-1">3. Penutup</div>
-                          <ul className="list-disc pl-5 space-y-0.5 text-slate-800">
-                            {m.penutup.map((p, i) => (
-                              <li key={i}>
-                                <span
-                                  contentEditable
-                                  suppressContentEditableWarning
-                                  onBlur={(e) => updateMeetingListItem(mIdx, 'penutup', i, e.currentTarget.textContent || '')}
-                                  className="doc-editable"
-                                >
-                                  {p}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="font-sans font-bold text-slate-900">3. Penutup</div>
+                            {editMode && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const list = [...renderedMeetings];
+                                  list[mIdx] = { ...list[mIdx], penutup: [...list[mIdx].penutup, ''] };
+                                  setData({ ...data, pertemuanList: list, ...(mIdx === 0 ? { penutup: list[mIdx].penutup } : {}) });
+                                }}
+                                className="no-print inline-flex items-center gap-1 text-[10.5px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" /> Tambah Baris
+                              </button>
+                            )}
+                          </div>
+                          {editMode ? (
+                            <div className="no-print space-y-1.5">
+                              {m.penutup.map((p, i) => (
+                                <div key={i} className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={p}
+                                    onChange={(e) => updateMeetingListItem(mIdx, 'penutup', i, e.target.value)}
+                                    className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const list = [...renderedMeetings];
+                                      const nextArr = list[mIdx].penutup.filter((_, idx) => idx !== i);
+                                      list[mIdx] = { ...list[mIdx], penutup: nextArr };
+                                      setData({ ...data, pertemuanList: list, ...(mIdx === 0 ? { penutup: nextArr } : {}) });
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <ul className="list-disc pl-5 space-y-0.5 text-slate-800">
+                              {m.penutup.filter(Boolean).map((p, i) => (
+                                <li key={i}>
+                                  <span
+                                    contentEditable
+                                    suppressContentEditableWarning
+                                    onBlur={(e) => updateMeetingListItem(mIdx, 'penutup', i, e.currentTarget.textContent || '')}
+                                    className="doc-editable"
+                                  >
+                                    {p}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                       </div>
                     </article>
@@ -1454,16 +2277,57 @@ export function ModulAjarView({
                   </thead>
                   <tbody>
                     <tr>
-                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">{data.asesmenFormatif}</td>
-                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">{data.asesmenSumatif}</td>
+                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.asesmenFormatif}
+                            onChange={(e) => setData({ ...data, asesmenFormatif: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          data.asesmenFormatif
+                        )}
+                      </td>
+                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.asesmenSumatif}
+                            onChange={(e) => setData({ ...data, asesmenSumatif: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          data.asesmenSumatif
+                        )}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
               <div>
-                <div className="font-sans text-xs font-bold text-slate-900 mb-1.5">
-                  Rubrik Penilaian ({data.rubrikSkill})
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="font-sans text-xs font-bold text-slate-900">
+                    Rubrik Penilaian ({data.rubrikSkill})
+                  </div>
+                  {editMode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setData({
+                          ...data,
+                          rubrik: [
+                            ...data.rubrik,
+                            { aspek: 'Aspek Baru', bobot: '20%', skor4: '', skor3: '', skor2: '', skor1: '' },
+                          ],
+                        })
+                      }
+                      className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> Tambah Kriteria
+                    </button>
+                  )}
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[640px] border-collapse border border-slate-400 text-[11.5px]">
@@ -1475,17 +2339,77 @@ export function ModulAjarView({
                         <th className="border border-slate-400 px-2.5 py-1.5 text-left">Skor 3 (Baik)</th>
                         <th className="border border-slate-400 px-2.5 py-1.5 text-left">Skor 2 (Cukup)</th>
                         <th className="border border-slate-400 px-2.5 py-1.5 text-left">Skor 1 (Kurang)</th>
+                        {editMode && <th className="no-print border border-slate-400 px-1 py-1.5 w-8" />}
                       </tr>
                     </thead>
                     <tbody>
                       {data.rubrik.map((r, i) => (
                         <tr key={i}>
-                          <td className="border border-slate-400 px-2.5 py-1.5 font-semibold text-slate-900 align-top">{r.aspek}</td>
-                          <td className="border border-slate-400 px-2 py-1.5 text-center font-mono tabular-nums align-top">{r.bobot}</td>
-                          <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor4}</td>
-                          <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor3}</td>
-                          <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor2}</td>
-                          <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor1}</td>
+                          {editMode ? (
+                            <>
+                              <td className="border border-slate-400 p-1 align-top">
+                                <input
+                                  type="text"
+                                  value={r.aspek}
+                                  onChange={(e) => {
+                                    const next = [...data.rubrik];
+                                    next[i] = { ...next[i], aspek: e.target.value };
+                                    setData({ ...data, rubrik: next });
+                                  }}
+                                  className="w-full px-1.5 py-1 text-[11px] font-semibold border border-slate-300 rounded bg-white"
+                                />
+                              </td>
+                              <td className="border border-slate-400 p-1 align-top">
+                                <input
+                                  type="text"
+                                  value={r.bobot}
+                                  onChange={(e) => {
+                                    const next = [...data.rubrik];
+                                    next[i] = { ...next[i], bobot: e.target.value };
+                                    setData({ ...data, rubrik: next });
+                                  }}
+                                  className="w-full px-1 py-1 text-center text-[11px] font-mono border border-slate-300 rounded bg-white"
+                                />
+                              </td>
+                              {(['skor4', 'skor3', 'skor2', 'skor1'] as const).map((field) => (
+                                <td key={field} className="border border-slate-400 p-1 align-top">
+                                  <textarea
+                                    rows={2}
+                                    value={r[field]}
+                                    onChange={(e) => {
+                                      const next = [...data.rubrik];
+                                      next[i] = { ...next[i], [field]: e.target.value };
+                                      setData({ ...data, rubrik: next });
+                                    }}
+                                    className="w-full px-1.5 py-1 text-[11px] border border-slate-300 rounded bg-white"
+                                  />
+                                </td>
+                              ))}
+                              <td className="no-print border border-slate-400 p-1 text-center align-top">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setData({
+                                      ...data,
+                                      rubrik: data.rubrik.filter((_, idx) => idx !== i),
+                                    })
+                                  }
+                                  className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="border border-slate-400 px-2.5 py-1.5 font-semibold text-slate-900 align-top">{r.aspek}</td>
+                              <td className="border border-slate-400 px-2 py-1.5 text-center font-mono tabular-nums align-top">{r.bobot}</td>
+                              <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor4}</td>
+                              <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor3}</td>
+                              <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor2}</td>
+                              <td className="border border-slate-400 px-2.5 py-1.5 align-top">{r.skor1}</td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -1503,8 +2427,30 @@ export function ModulAjarView({
                   </thead>
                   <tbody>
                     <tr>
-                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">{data.remedial}</td>
-                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">{data.pengayaan}</td>
+                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.remedial}
+                            onChange={(e) => setData({ ...data, remedial: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          data.remedial
+                        )}
+                      </td>
+                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.pengayaan}
+                            onChange={(e) => setData({ ...data, pengayaan: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          data.pengayaan
+                        )}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -1514,51 +2460,10 @@ export function ModulAjarView({
 
           <SignatureBlock profile={profile} />
         </div>
+        </div>
       )}
-
-      <QuickPromptModal
-        open={showPromptModal}
-        title="Prompt Gemini — Modul Ajar Bahasa Inggris"
-        initialPrompt={buildModulPrompt({
-          kelas,
-          semester,
-          genre,
-          topik,
-          jumlahPertemuan,
-          durasiPerPertemuan,
-          materiTerkait,
-          tujuanPembelajaran: selectedTps,
-          pendekatanPembelajaran,
-          modelPembelajaran,
-          integrasiSsk,
-          temaSsk: integrasiSsk ? temaSsk : undefined,
-          fokusSsk: integrasiSsk ? fokusSsk : undefined,
-          rubrikSkill,
-          profilPelajar: selectedProfil,
-          rencanaPertemuan: buildLkpdPayload().rencanaPertemuan,
-          lkpdList: buildLkpdPayload().lkpdReferensi.map((l) => l.judul),
-        })}
-        onClose={() => setShowPromptModal(false)}
-        onSaveToArchive={(editedPrompt) => {
-          onSaveDocument({
-            id: `prompt_${Date.now()}`,
-            category: 'prompt',
-            title: `Prompt Modul Ajar — ${topik || genre}`,
-            subtitle: `Modul Ajar · Kelas ${kelas} · ${jumlahPertemuan} Pertemuan`,
-            kelas,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            data: {
-              jenis: 'modul',
-              judul: `Prompt Modul Ajar — ${topik || genre}`,
-              kelas,
-              semester,
-              topik,
-              promptText: editedPrompt,
-            },
-          });
-        }}
-      />
+        </>
+      )}
     </div>
   );
 }

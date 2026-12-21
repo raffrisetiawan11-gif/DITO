@@ -202,3 +202,196 @@ export function extractSavedTpOptions(
 
   return results;
 }
+
+interface PresetFaseDItem {
+  kode: string;
+  semester: 'Ganjil' | 'Genap';
+  materi: string;
+  tp: string;
+}
+
+const PRESET_FASE_D: Record<string, PresetFaseDItem[]> = {
+  '7': [
+    {
+      kode: '7.1',
+      semester: 'Ganjil',
+      materi: 'About Me — Greetings, Introductions & Personal Identity',
+      tp: 'Mengidentifikasi dan menggunakan ungkapan sapaan, perkenalan diri, serta informasi pribadi sederhana secara lisan dan tulis.',
+    },
+    {
+      kode: '7.2',
+      semester: 'Ganjil',
+      materi: 'My Family & People Around Me',
+      tp: 'Mendeskripsikan anggota keluarga, ciri fisik, dan sifat seseorang menggunakan kalimat Simple Present Tense sederhana.',
+    },
+    {
+      kode: '7.3',
+      semester: 'Ganjil',
+      materi: 'Culinary & Me — Favorite Food and Drinks',
+      tp: 'Menyatakan kesukaan, rasa, serta langkah membuat makanan/minuman sederhana dalam bahasa Inggris.',
+    },
+    {
+      kode: '7.4',
+      semester: 'Ganjil',
+      materi: 'Home Sweet Home — Rooms & Things at Home',
+      tp: 'Mendeskripsikan ruangan dan benda di sekitar rumah menggunakan preposition of place yang tepat.',
+    },
+    {
+      kode: '7.5',
+      semester: 'Genap',
+      materi: 'My School Activities — Daily Routines & Time',
+      tp: 'Menceritakan jadwal pelajaran, waktu, dan rutinitas harian sekolah secara runtut dan komunikatif.',
+    },
+    {
+      kode: '7.6',
+      semester: 'Genap',
+      materi: 'This Is My School — Descriptive Text (Places)',
+      tp: 'Memahami dan menyusun teks deskriptif pendek tentang bangunan, fasilitas, dan kegiatan sekolah.',
+    },
+    {
+      kode: '7.7',
+      semester: 'Genap',
+      materi: 'Procedure Text — Simple Food / Drink Recipe',
+      tp: 'Mengidentifikasi struktur dan unsur kebahasaan teks prosedur sederhana serta mempraktikkan instruksi berurutan.',
+    },
+    {
+      kode: '7.8',
+      semester: 'Genap',
+      materi: 'Short Functional Text — Notice, Label & Greeting Card',
+      tp: 'Menangkap makna dan membuat pesan fungsional pendek (notice, kartu ucapan) sesuai konteks kehidupan remaja.',
+    },
+  ],
+  '8': [
+    {
+      kode: '8.1',
+      semester: 'Ganjil',
+      materi: 'Recount Text — Celebrating Independence Day / My Holiday',
+      tp: 'Memahami struktur dan menyusun teks recount sederhana tentang pengalaman masa lalu menggunakan Simple Past Tense.',
+    },
+    {
+      kode: '8.2',
+      semester: 'Ganjil',
+      materi: 'Kindness Begins with Me — Narrative Text (Fables)',
+      tp: 'Mengidentifikasi tokoh, alur, dan pesan moral dalam cerita naratif pendek serta menceritakan kembali secara sederhana.',
+    },
+    {
+      kode: '8.3',
+      semester: 'Ganjil',
+      materi: 'Asking & Giving Opinions in Daily Life',
+      tp: 'Mengekspresikan pendapat, pujian, dan tanggapan sopan dalam dialog kontekstual remaja.',
+    },
+    {
+      kode: '8.4',
+      semester: 'Ganjil',
+      materi: 'Ability, Obligation & Prohibition (Can, Must, Should)',
+      tp: 'Menggunakan modal verbs (can, must, should) untuk menyampaikan kemampuan, aturan, dan saran di lingkungan sekolah.',
+    },
+    {
+      kode: '8.5',
+      semester: 'Genap',
+      materi: 'Love Our World — Procedure Text & Environmental Tips',
+      tp: 'Menyusun teks prosedur kreatif tentang menjaga kebersihan dan kelestarian lingkungan sekitar.',
+    },
+    {
+      kode: '8.6',
+      semester: 'Genap',
+      materi: 'No Littering — Descriptive Text (Places & Tourism)',
+      tp: 'Mendeskripsikan tempat wisata atau lingkungan sekitar secara terstruktur beserta kosakata sifat yang relevan.',
+    },
+    {
+      kode: '8.7',
+      semester: 'Genap',
+      materi: 'Personal Experience — Simple Past & Time Connectives',
+      tp: 'Menceritakan rangkaian peristiwa pribadi secara kronologis dengan time connectives (first, then, finally).',
+    },
+    {
+      kode: '8.8',
+      semester: 'Genap',
+      materi: 'Degrees of Comparison & Short Messages',
+      tp: 'Membandingkan benda, tempat, atau aktivitas menggunakan comparative dan superlative secara tepat.',
+    },
+  ],
+  '9': [
+    {
+      kode: '9.1',
+      semester: 'Ganjil',
+      materi: 'Report Text — Exploring Fauna & Flora of Indonesia',
+      tp: 'Menganalisis struktur umum dan unsur kebahasaan report text tentang hewan, tumbuhan, atau fenomena alam.',
+    },
+    {
+      kode: '9.2',
+      semester: 'Ganjil',
+      materi: 'Taking Trips — Recount Text (Travel Experience)',
+      tp: 'Menyusun teks recount tertulis dan lisan tentang perjalanan wisata secara runtut dan komunikatif.',
+    },
+    {
+      kode: '9.3',
+      semester: 'Ganjil',
+      materi: 'Narrative Text — Indonesian Legends & Folktales',
+      tp: 'Mengevaluasi nilai moral, konflik, dan resolusi dalam teks naratif legenda Nusantara serta membuat ringkasan kreatif.',
+    },
+    {
+      kode: '9.4',
+      semester: 'Ganjil',
+      materi: 'Congratulations, Hope, Wish & Agreement',
+      tp: 'Menerapkan ungkapan selamat, harapan, doa, serta persetujuan/ketidaksetujuan dalam percakapan nyata.',
+    },
+    {
+      kode: '9.5',
+      semester: 'Genap',
+      materi: 'Procedure Text — Digital Tutorial & Healthy Lifestyle',
+      tp: 'Membuat panduan/tutorial langkah demi langkah terkait penggunaan teknologi bijak atau gaya hidup sehat.',
+    },
+    {
+      kode: '9.6',
+      semester: 'Genap',
+      materi: 'Report Text — Technology & Environment',
+      tp: 'Menulis laporan informatif sederhana tentang isu teknologi atau lingkungan dengan kalimat fakta dan passive voice.',
+    },
+    {
+      kode: '9.7',
+      semester: 'Genap',
+      materi: 'Advertisement, Announcement & Label Analysis',
+      tp: 'Menemukan informasi tersurat dan tersirat dari teks iklan, pengumuman, dan label produk berbahasa Inggris.',
+    },
+    {
+      kode: '9.8',
+      semester: 'Genap',
+      materi: 'Personal Letter & Song Lyrics Reflection',
+      tp: 'Menafsirkan pesan dari lirik lagu inspiratif dan menulis surat pribadi sederhana untuk merefleksikan pengalaman belajar.',
+    },
+  ],
+};
+
+export function getPresetMateriOptions(kelas: string, semester?: string): SavedMateriOption[] {
+  const norm = normalizeKelas(kelas);
+  const items = PRESET_FASE_D[norm] || PRESET_FASE_D['8'];
+  const sorted = semester
+    ? [...items].sort((a, b) => (a.semester === semester ? -1 : b.semester === semester ? 1 : 0))
+    : items;
+  return sorted.map((item, idx) => ({
+    id: `preset_mat_${norm}_${idx}`,
+    value: item.materi,
+    label: `${item.materi} (${item.semester})`,
+    sourceLabel: `Rekomendasi Fase D · Kls ${norm}`,
+    kelas: norm,
+    semester: item.semester,
+  }));
+}
+
+export function getPresetTpOptions(kelas: string, semester?: string): SavedTpOption[] {
+  const norm = normalizeKelas(kelas);
+  const items = PRESET_FASE_D[norm] || PRESET_FASE_D['8'];
+  const sorted = semester
+    ? [...items].sort((a, b) => (a.semester === semester ? -1 : b.semester === semester ? 1 : 0))
+    : items;
+  return sorted.map((item, idx) => ({
+    id: `preset_tp_${norm}_${idx}`,
+    text: item.tp,
+    kode: `ATP ${item.kode}`,
+    materi: item.materi,
+    sourceLabel: `Rekomendasi Fase D · Kls ${norm} · ${item.semester}`,
+    kelas: norm,
+    semester: item.semester,
+  }));
+}

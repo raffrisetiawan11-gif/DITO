@@ -1,11 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronUp, Plus, X, Check } from 'lucide-react';
 import type { SavedDocument } from '../types';
-import { extractSavedMateriOptions, extractSavedTpOptions } from '../utils/docPickers';
+import {
+  extractSavedMateriOptions,
+  extractSavedTpOptions,
+  getPresetMateriOptions,
+  getPresetTpOptions,
+} from '../utils/docPickers';
 
 interface MateriPickerProps {
   documents: SavedDocument[];
   kelas: string;
+  semester?: string;
   value: string;
   onChange: (value: string) => void;
   label?: string;
@@ -15,17 +21,22 @@ interface MateriPickerProps {
 export function MateriFieldWithPicker({
   documents,
   kelas,
+  semester,
   value,
   onChange,
   label = 'Topik / Materi Bahasa Inggris',
-  placeholder = 'Tulis topik manual atau pilih dari perangkat tersimpan...',
+  placeholder = 'Tulis topik manual atau pilih langsung dari daftar...',
 }: MateriPickerProps) {
   const [sourceMode, setSourceMode] = useState<'manual' | 'saved'>('manual');
-  const kelasOptions = useMemo(
+  const savedOptions = useMemo(
     () => extractSavedMateriOptions(documents, kelas),
     [documents, kelas],
   );
-  const allCount = useMemo(() => extractSavedMateriOptions(documents).length, [documents]);
+  const presetOptions = useMemo(
+    () => getPresetMateriOptions(kelas, semester),
+    [kelas, semester],
+  );
+  const totalCount = savedOptions.length + presetOptions.length;
 
   return (
     <div className="space-y-2">
@@ -41,7 +52,7 @@ export function MateriFieldWithPicker({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Input Manual
+            Ketik Manual
           </button>
           <button
             type="button"
@@ -52,37 +63,43 @@ export function MateriFieldWithPicker({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Hasil AI Kls {kelas} ({kelasOptions.length})
+            Pilih Materi Kls {kelas} ({totalCount})
           </button>
         </div>
       </div>
 
       {sourceMode === 'saved' && (
         <div className="space-y-1.5">
-          {kelasOptions.length === 0 ? (
-            <div className="text-xs text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded-lg px-3 py-2.5">
-              Belum ada materi tersimpan khusus <span className="font-semibold text-slate-700">Kelas {kelas}</span>
-              {allCount > 0 ? ` (tersedia ${allCount} materi di kelas lain)` : ''}. Buat dulu perangkat/modul/LKPD Kelas {kelas} atau gunakan{' '}
-              <button type="button" onClick={() => setSourceMode('manual')} className="font-semibold text-[#0f1f4b] underline cursor-pointer">Input Manual</button>.
-            </div>
-          ) : (
-            <select
-              value=""
-              onChange={(e) => {
-                if (e.target.value) {
-                  onChange(e.target.value);
-                }
-              }}
-              className="w-full min-h-[40px] px-3 py-2 text-sm border border-indigo-200 rounded-lg bg-indigo-50/40 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
-            >
-              <option value="">-- Pilih materi khusus Kelas {kelas} ({kelasOptions.length} tersedia) --</option>
-              {kelasOptions.map((opt) => (
+          <select
+            value=""
+            onChange={(e) => {
+              if (e.target.value) {
+                onChange(e.target.value);
+              }
+            }}
+            className="w-full min-h-[40px] px-3 py-2 text-sm border border-indigo-200 rounded-lg bg-indigo-50/40 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
+          >
+            <option value="">-- Pilih materi Kelas {kelas} (tanpa wajib buat CP/ATP dulu) --</option>
+            {savedOptions.length > 0 && (
+              <optgroup label={`Dari Perangkat Tersimpan Kelas ${kelas} (${savedOptions.length})`}>
+                {savedOptions.map((opt) => (
+                  <option key={opt.id} value={opt.value}>
+                    {opt.label} · [{opt.sourceLabel}]
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label={`Rekomendasi Kurikulum Merdeka Fase D Kelas ${kelas}`}>
+              {presetOptions.map((opt) => (
                 <option key={opt.id} value={opt.value}>
-                  {opt.label} · [{opt.sourceLabel}]
+                  {opt.label}
                 </option>
               ))}
-            </select>
-          )}
+            </optgroup>
+          </select>
+          <p className="text-[11px] text-slate-500">
+            Langsung pilih dari rekomendasi Fase D atau edit bebas di kolom bawah — tidak wajib membuat CP, ATP, atau Prota terlebih dahulu.
+          </p>
         </div>
       )}
 
@@ -101,6 +118,7 @@ export function MateriFieldWithPicker({
 interface TpFieldWithPickerProps {
   documents: SavedDocument[];
   kelas: string;
+  semester?: string;
   selectedTps: string[];
   onChangeTps: (tps: string[]) => void;
   label?: string;
@@ -109,31 +127,43 @@ interface TpFieldWithPickerProps {
 export function TpFieldWithPicker({
   documents,
   kelas,
+  semester,
   selectedTps,
   onChangeTps,
-  label = 'Tujuan Pembelajaran (TP) — Opsional, dari Hasil AI atau Isi Sendiri',
+  label = 'Tujuan Pembelajaran (TP / ATP) — Opsional, Bebas Pilih atau Isi Sendiri',
 }: TpFieldWithPickerProps) {
   const [openPicker, setOpenPicker] = useState(false);
   const [manualDraft, setManualDraft] = useState('');
   const [filterText, setFilterText] = useState('');
 
-  const kelasOptions = useMemo(
+  const savedOptions = useMemo(
     () => extractSavedTpOptions(documents, kelas),
     [documents, kelas],
   );
-  const allCount = useMemo(() => extractSavedTpOptions(documents).length, [documents]);
+  const presetOptions = useMemo(
+    () => getPresetTpOptions(kelas, semester),
+    [kelas, semester],
+  );
+
+  const combinedOptions = useMemo(() => {
+    const seen = new Set(savedOptions.map((o) => o.text.trim().toLowerCase()));
+    return [
+      ...savedOptions,
+      ...presetOptions.filter((p) => !seen.has(p.text.trim().toLowerCase())),
+    ];
+  }, [savedOptions, presetOptions]);
 
   const filteredOptions = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    if (!q) return kelasOptions;
-    return kelasOptions.filter(
+    if (!q) return combinedOptions;
+    return combinedOptions.filter(
       (o) =>
         o.text.toLowerCase().includes(q) ||
         (o.kode && o.kode.toLowerCase().includes(q)) ||
         (o.materi && o.materi.toLowerCase().includes(q)) ||
         o.sourceLabel.toLowerCase().includes(q),
     );
-  }, [filterText, kelasOptions]);
+  }, [filterText, combinedOptions]);
 
   const toggleTp = (text: string) => {
     if (selectedTps.includes(text)) {
@@ -155,88 +185,86 @@ export function TpFieldWithPicker({
   return (
     <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-          <BookOpen className="w-3.5 h-3.5 text-[#0f1f4b]" />
-          {label}
-        </span>
+        <div className="space-y-0.5">
+          <span className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+            <BookOpen className="w-3.5 h-3.5 text-[#0f1f4b]" />
+            {label}
+          </span>
+          <span className="block text-[11px] text-slate-500">
+            Tidak wajib membuat CP, ATP, atau Prota terlebih dahulu — boleh dikosongkan agar AI menyusun otomatis.
+          </span>
+        </div>
         <button
           type="button"
           onClick={() => setOpenPicker((v) => !v)}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-lg border border-indigo-200 bg-white text-[#0f1f4b] hover:bg-indigo-50 cursor-pointer"
         >
-          <span>Pilih TP Kls {kelas} ({kelasOptions.length})</span>
+          <span>Pilih TP / ATP Kls {kelas} ({combinedOptions.length})</span>
           {openPicker ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
         </button>
       </div>
 
-      {/* Picker panel from saved documents */}
+      {/* Picker panel: saved docs + built-in Fase D presets */}
       {openPicker && (
         <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
-          {kelasOptions.length === 0 ? (
-            <p className="text-xs text-slate-500 py-1">
-              Belum ada TP tersimpan khusus <span className="font-semibold text-slate-700">Kelas {kelas}</span>
-              {allCount > 0 ? ` (tersedia ${allCount} TP di kelas lain)` : ''}. Buat dulu perangkat (ATP/KKTP), Modul Ajar, atau LKPD Kelas {kelas}, atau ketik TP secara manual di bawah.
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder={`Cari TP/ATP Kelas ${kelas}, kode, atau materi...`}
+              className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20"
+            />
+            <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-md whitespace-nowrap shrink-0">
+              {savedOptions.length > 0 ? `${savedOptions.length} Tersimpan · ` : ''}
+              {filteredOptions.length} Pilihan
+            </span>
+          </div>
+          {filteredOptions.length === 0 ? (
+            <p className="text-xs text-slate-500 py-2">
+              Tidak ada TP/ATP Kelas {kelas} yang cocok dengan pencarian &ldquo;{filterText}&rdquo;.
             </p>
           ) : (
-            <>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <input
-                  type="text"
-                  value={filterText}
-                  onChange={(e) => setFilterText(e.target.value)}
-                  placeholder={`Cari TP Kelas ${kelas}, kode TP, atau materi...`}
-                  className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20"
-                />
-                <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-md whitespace-nowrap shrink-0">
-                  Khusus Kelas {kelas} ({filteredOptions.length})
-                </span>
-              </div>
-              {filteredOptions.length === 0 ? (
-                <p className="text-xs text-slate-500 py-2">
-                  Tidak ada TP Kelas {kelas} yang cocok dengan pencarian &ldquo;{filterText}&rdquo;.
-                </p>
-              ) : (
-                <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
-                  {filteredOptions.map((opt) => {
-                    const checked = selectedTps.includes(opt.text);
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => toggleTp(opt.text)}
-                        className={`w-full text-left px-2.5 py-2 flex items-start gap-2.5 transition-colors cursor-pointer ${
-                          checked ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'bg-[#0f1f4b] border-[#0f1f4b] text-white'
-                              : 'border-slate-300 bg-white'
-                          }`}
-                        >
-                          {checked && <Check className="w-3 h-3" />}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-xs text-slate-900 leading-snug">
-                            {opt.kode && (
-                              <span className="font-mono font-semibold text-[#0f1f4b] mr-1.5">
-                                [{opt.kode}]
-                              </span>
-                            )}
-                            {opt.text}
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
+              {filteredOptions.map((opt) => {
+                const checked = selectedTps.includes(opt.text);
+                const isPreset = opt.id.startsWith('preset_');
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => toggleTp(opt.text)}
+                    className={`w-full text-left px-2.5 py-2 flex items-start gap-2.5 transition-colors cursor-pointer ${
+                      checked ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                        checked
+                          ? 'bg-[#0f1f4b] border-[#0f1f4b] text-white'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {checked && <Check className="w-3 h-3" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs text-slate-900 leading-snug">
+                        {opt.kode && (
+                          <span className={`font-mono font-semibold mr-1.5 ${isPreset ? 'text-teal-700' : 'text-[#0f1f4b]'}`}>
+                            [{opt.kode}]
                           </span>
-                          <span className="block text-[10px] text-slate-500 mt-0.5">
-                            {opt.sourceLabel}
-                            {opt.materi ? ` · ${opt.materi}` : ''}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+                        )}
+                        {opt.text}
+                      </span>
+                      <span className="block text-[10px] text-slate-500 mt-0.5">
+                        {opt.sourceLabel}
+                        {opt.materi ? ` · ${opt.materi}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       )}
