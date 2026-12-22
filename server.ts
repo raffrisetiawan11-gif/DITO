@@ -15,12 +15,30 @@ app.use(express.json({ limit: '5mb' }));
 const PORT = Number(process.env.PORT || 3000);
 const MODEL = 'gemini-helium';
 
+function readServerGeminiApiKey(): string {
+  const directCandidates = [process.env.GEMINI_API_KEY, process.env.GOOGLE_API_KEY];
+  for (const raw of directCandidates) {
+    const cleaned = String(raw || '').trim().replace(/^["']|["']$/g, '').trim();
+    if (cleaned) return cleaned;
+  }
+  // Handle accidental leading/trailing whitespace in env var names on hosting dashboards
+  for (const [k, v] of Object.entries(process.env)) {
+    const trimmedKey = k.trim();
+    if (trimmedKey === 'GEMINI_API_KEY' || trimmedKey === 'GOOGLE_API_KEY') {
+      const cleaned = String(v || '').trim().replace(/^["']|["']$/g, '').trim();
+      if (cleaned) return cleaned;
+    }
+  }
+  return '';
+}
+
 function getAiClient(): GoogleGenAI {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '').trim();
+  const apiKey = readServerGeminiApiKey();
   if (!apiKey) {
+    const vercelEnv = String(process.env.VERCEL_ENV || 'production');
     throw new Error(
       IS_VERCEL
-        ? 'GEMINI_API_KEY belum dikonfigurasi di Vercel. Buka Settings > Environment Variables, tambahkan GEMINI_API_KEY (Production), lalu lakukan Redeploy.'
+        ? `GEMINI_API_KEY belum terbaca di server Vercel (environment: "${vercelEnv}"). Pastikan: (1) nama variabel persis GEMINI_API_KEY di proyek Vercel yang aktif, (2) environment "${vercelEnv}" dicentang, dan (3) sudah klik Redeploy terbaru (bukan deployment lama) — sebaiknya uncheck "Use existing Build Cache".`
         : 'GEMINI_API_KEY belum dikonfigurasi pada server (Settings > Secrets).',
     );
   }
