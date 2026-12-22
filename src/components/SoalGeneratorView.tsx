@@ -822,7 +822,10 @@ export function SoalGeneratorView({
           tipeSoal,
           waktuPengerjaan,
           tujuanPembelajaran: selectedTps,
+          profile,
         })}
+        profile={profile}
+        downloadName={`Prompt_Soal_${jenisAsesmen}_Kls_${kelas}`}
         onClose={() => setShowPromptModal(false)}
         onSaveToArchive={(editedPrompt) => {
           onSaveDocument({

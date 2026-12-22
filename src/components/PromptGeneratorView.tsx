@@ -13,6 +13,9 @@ import {
   Languages,
   Award,
   Wand2,
+  FileText,
+  FileDown,
+  ExternalLink,
 } from 'lucide-react';
 import type {
   PromptTemplateType,
@@ -30,9 +33,11 @@ import {
   buildSoalPrompt,
   buildVocabPrompt,
 } from '../utils/promptBuilder';
-import { copyPlainText } from '../utils/exporters';
+import { copyPlainText, exportPromptToPdf, exportPromptToWord } from '../utils/exporters';
 import { MateriFieldWithPicker, TpFieldWithPicker } from './SavedSourcePicker';
 import { normalizeKelas } from '../utils/docPickers';
+
+const GEMINI_APP_URL = 'https://gemini.google.com/app';
 
 const TYPE_ICONS: Record<PromptTemplateType, React.ComponentType<{ className?: string }>> = {
   modul: BookOpen,
@@ -133,6 +138,7 @@ export function PromptGeneratorView({
   const [promptText, setPromptText] = useState('');
   const [manualEdited, setManualEdited] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [geminiHint, setGeminiHint] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
   const [docId, setDocId] = useState<string | null>(null);
 
@@ -162,6 +168,7 @@ export function PromptGeneratorView({
           temaSsk: integrasiSsk ? temaSsk : undefined,
           lkpdList: pickedLkpd ? [pickedLkpd.title] : undefined,
           catatanTambahan,
+          profile,
         });
       }
       case 'soal':
@@ -175,6 +182,7 @@ export function PromptGeneratorView({
           tipeSoal,
           tujuanPembelajaran: selectedTps,
           catatanTambahan,
+          profile,
         });
       case 'lkpd':
         return buildLkpdPrompt({
@@ -185,6 +193,7 @@ export function PromptGeneratorView({
           jenisAktivitas,
           tujuanPembelajaran: selectedTps,
           catatanTambahan,
+          profile,
         });
       case 'perangkat':
         return buildPerangkatPrompt({
@@ -193,6 +202,7 @@ export function PromptGeneratorView({
           jpPerPekan,
           fokusBagian,
           catatanTambahan,
+          profile,
         });
       case 'vocab':
         return buildVocabPrompt({
@@ -201,6 +211,7 @@ export function PromptGeneratorView({
           cefrLevel,
           jumlahKosakata,
           catatanTambahan,
+          profile,
         });
       case 'rubrik':
         return buildRubrikPrompt({
@@ -208,6 +219,7 @@ export function PromptGeneratorView({
           skill,
           judulTugas: topik,
           catatanTambahan,
+          profile,
         });
       case 'editing':
         return buildEditingPrompt({
@@ -216,6 +228,7 @@ export function PromptGeneratorView({
           tujuanRevisi,
           drafTeks,
           catatanTambahan,
+          profile,
         });
     }
   }, [
@@ -239,7 +252,7 @@ export function PromptGeneratorView({
     tipeSoal,
     bahasa,
     jenisAktivitas,
-    profile.tahunAjaran,
+    profile,
     jpPerPekan,
     fokusBagian,
     cefrLevel,
@@ -291,10 +304,33 @@ export function PromptGeneratorView({
     setPromptText((prev) => `${prev.trim()}\n- ${chip}`);
   };
 
+  const currentMeta = PROMPT_TYPE_META.find((m) => m.id === jenis);
+  const promptTitle = `Prompt ${currentMeta?.label || jenis} — ${topik || `Kelas ${kelas}`}`;
+  const baseFileName = `Prompt_${jenis}_Kls_${kelas}_${topik || 'DITO'}`
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80) || 'Prompt_DITO';
+
   const handleCopy = async () => {
     await copyPlainText(promptText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2400);
+  };
+
+  const handleOpenGemini = () => {
+    void copyPlainText(promptText);
+    setCopied(true);
+    setGeminiHint(true);
+    setTimeout(() => setCopied(false), 2400);
+    setTimeout(() => setGeminiHint(false), 6000);
+  };
+
+  const handleDownloadWord = () => {
+    exportPromptToWord(`${baseFileName}.doc`, promptTitle, promptText, profile);
+  };
+
+  const handleDownloadPdf = () => {
+    exportPromptToPdf(`${baseFileName}.pdf`, promptTitle, promptText, profile);
   };
 
   const handleSave = () => {
@@ -694,31 +730,66 @@ export function PromptGeneratorView({
               className="w-full p-4 text-xs sm:text-[13px] font-mono leading-relaxed border border-slate-300 rounded-xl bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <div className="flex flex-col gap-3 pt-1">
               <div className="text-[11px] text-slate-500">
-                {promptText.length} karakter · {savedMsg ? <span className="text-emerald-700 font-semibold">{savedMsg}</span> : 'Bebas diedit sebelum disalin'}
+                {promptText.length} karakter · {savedMsg ? <span className="text-emerald-700 font-semibold">{savedMsg}</span> : 'Bebas diedit sebelum diunduh atau disalin'}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              {geminiHint && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                  Prompt sudah otomatis disalin! Di tab Google Gemini AI, tekan{' '}
+                  <kbd className="px-1.5 py-0.5 rounded bg-white border border-emerald-300 font-mono text-[11px]">
+                    Ctrl + V
+                  </kbd>{' '}
+                  (atau tempel) lalu kirim.
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={handleSave}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 bg-white text-[#0f1f4b] hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0f1f4b] hover:bg-slate-50 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
-                  Simpan ke Arsip
+                  Simpan
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadWord}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg border border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100 cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" />
+                  Unduh Word
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg border border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100 cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4" />
+                  Unduh PDF
                 </button>
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                     copied
                       ? 'bg-emerald-600 text-white'
-                      : 'bg-[#0f1f4b] text-white hover:bg-[#19306e]'
+                      : 'bg-slate-800 text-white hover:bg-slate-900'
                   }`}
                 >
                   {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-amber-300" />}
-                  {copied ? 'Tersalin! Tempel ke Gemini' : 'Salin Prompt'}
+                  {copied ? 'Tersalin!' : 'Salin Prompt'}
                 </button>
+                <a
+                  href={GEMINI_APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleOpenGemini}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg bg-[#0f1f4b] text-white hover:bg-[#19306e] transition-colors cursor-pointer"
+                >
+                  <ExternalLink className="w-4 h-4 text-amber-300" />
+                  Salin &amp; Buka Gemini AI
+                </a>
               </div>
             </div>
           </div>

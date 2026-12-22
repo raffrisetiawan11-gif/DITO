@@ -64,8 +64,9 @@ export function LkpdGeneratorView({
         bahasa,
         jenisAktivitas,
         tujuanPembelajaran: selectedTps,
+        profile,
       }),
-    [kelas, semester, topik, bahasa, jenisAktivitas, selectedTps],
+    [kelas, semester, topik, bahasa, jenisAktivitas, selectedTps, profile],
   );
 
   const handleQuickCopyPrompt = async () => {
@@ -369,6 +370,8 @@ export function LkpdGeneratorView({
         customPrompt={customPrompt}
         onCustomPromptChange={setCustomPrompt}
         onClose={() => setShowPromptPanel(false)}
+        profile={profile}
+        downloadName={`Prompt_LKPD_Kls_${kelas}_${topik || 'Materi'}`}
         onSaveToArchive={(editedPrompt) => {
           onSaveDocument({
             id: `prompt_${Date.now()}`,

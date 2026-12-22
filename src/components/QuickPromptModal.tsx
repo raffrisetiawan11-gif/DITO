@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, Check, X, Sparkles, RotateCcw } from 'lucide-react';
-import { copyPlainText } from '../utils/exporters';
+import {
+  Copy,
+  Check,
+  X,
+  Sparkles,
+  RotateCcw,
+  FileText,
+  FileDown,
+  ExternalLink,
+} from 'lucide-react';
+import type { SchoolProfile } from '../types';
+import { copyPlainText, exportPromptToPdf, exportPromptToWord } from '../utils/exporters';
+
+const GEMINI_APP_URL = 'https://gemini.google.com/app';
 
 interface QuickPromptModalProps {
   open: boolean;
@@ -8,6 +20,8 @@ interface QuickPromptModalProps {
   initialPrompt: string;
   onClose: () => void;
   onSaveToArchive?: (editedPrompt: string) => void;
+  profile?: SchoolProfile;
+  downloadName?: string;
 }
 
 const QUICK_CHIPS = [
@@ -24,16 +38,25 @@ export function QuickPromptModal({
   initialPrompt,
   onClose,
   onSaveToArchive,
+  profile,
+  downloadName,
 }: QuickPromptModalProps) {
   const [promptText, setPromptText] = useState(initialPrompt);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [geminiHint, setGeminiHint] = useState(false);
+
+  const baseFileName = (downloadName || title)
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80) || 'Prompt_DITO';
 
   useEffect(() => {
     if (open) {
       setPromptText(initialPrompt);
       setCopied(false);
       setSaved(false);
+      setGeminiHint(false);
     }
   }, [open, initialPrompt]);
 
@@ -43,6 +66,14 @@ export function QuickPromptModal({
     await copyPlainText(promptText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2200);
+  };
+
+  const handleOpenGemini = () => {
+    void copyPlainText(promptText);
+    setCopied(true);
+    setGeminiHint(true);
+    setTimeout(() => setCopied(false), 2500);
+    setTimeout(() => setGeminiHint(false), 5000);
   };
 
   const appendChip = (chip: string) => {
@@ -67,7 +98,7 @@ export function QuickPromptModal({
             <div className="min-w-0">
               <h3 className="text-sm font-bold truncate">{title}</h3>
               <p className="text-[11px] text-blue-100 truncate">
-                Edit prompt seperlunya, lalu salin dan tempelkan ke aplikasi Gemini.
+                Dilengkapi identitas sekolah &amp; guru. Unduh Word/PDF atau langsung buka Google Gemini AI.
               </p>
             </div>
           </div>
@@ -107,6 +138,13 @@ export function QuickPromptModal({
             className="w-full p-3.5 text-xs sm:text-[13px] font-mono leading-relaxed border border-slate-300 rounded-xl bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           />
 
+          {geminiHint && (
+            <div className="text-[11.5px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+              Prompt sudah <strong>otomatis disalin</strong>! Di tab Google Gemini AI yang terbuka, cukup tekan{' '}
+              <strong>Ctrl + V</strong> (tempel) lalu kirim.
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
             <span>{promptText.length} karakter · Siap diedit bebas</span>
             <button
@@ -121,28 +159,54 @@ export function QuickPromptModal({
         </div>
 
         <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => exportPromptToWord(baseFileName, title, promptText, profile)}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold rounded-lg border border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Unduh Word
+          </button>
+          <button
+            type="button"
+            onClick={() => exportPromptToPdf(baseFileName, title, promptText, profile)}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            Unduh PDF
+          </button>
           {onSaveToArchive && (
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
-              {saved ? <Check className="w-4 h-4 text-emerald-600" /> : null}
-              {saved ? 'Tersimpan di Arsip' : 'Simpan ke Arsip'}
+              {saved ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : null}
+              {saved ? 'Tersimpan' : 'Simpan'}
             </button>
           )}
           <button
             type="button"
             onClick={handleCopy}
-            className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
               copied
-                ? 'bg-emerald-600 text-white'
-                : 'bg-[#0f1f4b] text-white hover:bg-[#19306e]'
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : 'border-slate-300 bg-white text-[#0f1f4b] hover:bg-slate-100'
             }`}
           >
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-amber-300" />}
-            {copied ? 'Tersalin! Tempel ke Gemini' : 'Salin Prompt'}
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? 'Tersalin!' : 'Salin Prompt'}
           </button>
+          <a
+            href={GEMINI_APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={handleOpenGemini}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-2 text-xs font-semibold rounded-lg bg-[#0f1f4b] text-white hover:bg-[#19306e] transition-colors whitespace-nowrap"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-amber-300" />
+            Salin &amp; Buka Gemini AI
+          </a>
         </div>
       </div>
     </div>

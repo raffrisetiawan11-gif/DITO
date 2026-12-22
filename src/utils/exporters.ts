@@ -1,3 +1,4 @@
+import { jsPDF } from 'jspdf';
 import type { SchoolProfile } from '../types';
 
 function escapeHtml(text: string): string {
@@ -186,4 +187,144 @@ export function printElementDocument(
   window.print();
   // Fallback cleanup in environments where afterprint does not fire reliably
   setTimeout(cleanup, 1200);
+}
+
+export function exportPromptToWord(
+  filename: string,
+  title: string,
+  promptText: string,
+  profile?: SchoolProfile,
+): void {
+  const safeBody = `
+    <h2 style="text-align:center;margin-bottom:4px;font-size:13pt;">${escapeHtml(title)}</h2>
+    ${
+      profile
+        ? `<p style="text-align:center;margin-top:0;font-size:9.5pt;color:#475569;">${escapeHtml(profile.namaSekolah || '')}${profile.namaGuru ? ` &middot; ${escapeHtml(profile.namaGuru)}` : ''}${profile.tahunAjaran ? ` &middot; TA ${escapeHtml(profile.tahunAjaran)}` : ''}</p>`
+        : ''
+    }
+    <div style="border:1px solid #cbd5e1;background:#f8fafc;padding:12px 14px;font-family:'Courier New',monospace;font-size:9.5pt;line-height:1.45;white-space:pre-wrap;">${escapeHtml(promptText).replace(/\r?\n/g, '<br/>')}</div>
+  `;
+  exportHtmlToWord(filename, safeBody, profile);
+}
+
+export function exportPromptToPdf(
+  filename: string,
+  title: string,
+  promptText: string,
+  profile?: SchoolProfile,
+): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 16;
+  const maxWidth = pageWidth - marginX * 2;
+  let y = 16;
+
+  // Header / School identity
+  if (profile) {
+    doc.setFont('times', 'bold');
+    doc.setFontSize(10);
+    if (profile.pemda) {
+      doc.text(profile.pemda.toUpperCase(), pageWidth / 2, y, { align: 'center' });
+      y += 4.5;
+    }
+    if (profile.dinas) {
+      doc.text(profile.dinas.toUpperCase(), pageWidth / 2, y, { align: 'center' });
+      y += 5;
+    }
+    if (profile.namaSekolah) {
+      doc.setFontSize(13);
+      doc.text(profile.namaSekolah.toUpperCase(), pageWidth / 2, y, { align: 'center' });
+      y += 4.5;
+    }
+    doc.setFont('times', 'normal');
+    doc.setFontSize(8.5);
+    const metaParts = [
+      profile.npsn ? `NPSN: ${profile.npsn}` : '',
+      profile.alamat || '',
+      profile.telepon ? `Telp. ${profile.telepon}` : '',
+    ].filter(Boolean);
+    if (metaParts.length > 0) {
+      doc.text(metaParts.join(' · '), pageWidth / 2, y, { align: 'center' });
+      y += 4;
+    }
+    doc.setLineWidth(0.6);
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += 1.2;
+    doc.setLineWidth(0.2);
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += 8;
+  }
+
+  // Title
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  const titleLines = doc.splitTextToSize(title, maxWidth);
+  doc.text(titleLines, pageWidth / 2, y, { align: 'center' });
+  y += titleLines.length * 5.5 + 1.5;
+
+  if (profile?.namaGuru || profile?.tahunAjaran) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    const sub = [
+      profile.namaGuru ? `Guru: ${profile.namaGuru}` : '',
+      profile.tahunAjaran ? `TA ${profile.tahunAjaran}` : '',
+    ].filter(Boolean).join(' · ');
+    doc.text(sub, pageWidth / 2, y, { align: 'center' });
+    doc.setTextColor(15, 23, 42);
+    y += 6;
+  }
+
+  // Prompt content
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(9);
+  const contentLines = doc.splitTextToSize(promptText, maxWidth);
+  const lineHeight = 4.2;
+  for (const line of contentLines) {
+    if (y + lineHeight > pageHeight - 18) {
+      doc.addPage();
+      y = 16;
+    }
+    doc.text(line, marginX, y);
+    y += lineHeight;
+  }
+
+  // Signature block
+  if (profile) {
+    if (y + 38 > pageHeight - 14) {
+      doc.addPage();
+      y = 18;
+    } else {
+      y += 10;
+    }
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    const colRight = pageWidth / 2 + 8;
+
+    doc.text('Mengetahui,', marginX, y);
+    doc.text(`${profile.kotaTtd || 'Kota'}, ${profile.tanggalTtd || ''}`, colRight, y);
+    y += 5;
+    doc.text(`Kepala ${profile.namaSekolah || 'Sekolah'}`, marginX, y);
+    doc.text('Guru Mata Pelajaran Bahasa Inggris', colRight, y);
+    y += 18;
+
+    doc.setFont('times', 'bold');
+    const kepsekName = profile.namaKepsek || '..............................';
+    const guruName = profile.namaGuru || '..............................';
+    doc.text(kepsekName, marginX, y);
+    doc.text(guruName, colRight, y);
+    doc.setLineWidth(0.3);
+    doc.line(marginX, y + 0.8, marginX + doc.getTextWidth(kepsekName), y + 0.8);
+    doc.line(colRight, y + 0.8, colRight + doc.getTextWidth(guruName), y + 0.8);
+    y += 4.5;
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9);
+    doc.text(`NIP. ${profile.nipKepsek || '-'}`, marginX, y);
+    doc.text(`NIP/NUPTK. ${profile.nipGuru || '-'}`, colRight, y);
+  }
+
+  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  doc.save(safeName);
 }

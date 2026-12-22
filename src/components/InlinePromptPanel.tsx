@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, Check, RotateCcw, Save, Sparkles, X } from 'lucide-react';
-import { copyPlainText } from '../utils/exporters';
+import {
+  Copy,
+  Check,
+  RotateCcw,
+  Save,
+  Sparkles,
+  X,
+  FileText,
+  FileDown,
+  ExternalLink,
+} from 'lucide-react';
+import type { SchoolProfile } from '../types';
+import { copyPlainText, exportPromptToPdf, exportPromptToWord } from '../utils/exporters';
+
+const GEMINI_APP_URL = 'https://gemini.google.com/app';
 
 const QUICK_CHIPS = [
   'Sederhanakan kosakata agar sesuai kemampuan siswa SMP reguler.',
@@ -18,6 +31,8 @@ interface InlinePromptPanelProps {
   onCustomPromptChange?: (value: string | null) => void;
   onClose: () => void;
   onSaveToArchive?: (promptText: string) => void;
+  profile?: SchoolProfile;
+  downloadName?: string;
 }
 
 export function InlinePromptPanel({
@@ -28,14 +43,22 @@ export function InlinePromptPanel({
   onCustomPromptChange,
   onClose,
   onSaveToArchive,
+  profile,
+  downloadName,
 }: InlinePromptPanelProps) {
   const [localOverride, setLocalOverride] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [geminiHint, setGeminiHint] = useState(false);
 
   const isControlled = onCustomPromptChange !== undefined;
   const activeOverride = isControlled ? customPrompt ?? null : localOverride;
   const promptText = activeOverride !== null ? activeOverride : generatedPrompt;
+
+  const baseFileName = (downloadName || title)
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80) || 'Prompt_DITO';
 
   const setPromptValue = (next: string | null) => {
     if (isControlled) {
@@ -49,6 +72,7 @@ export function InlinePromptPanel({
     if (!open) {
       setCopied(false);
       setSaved(false);
+      setGeminiHint(false);
     }
   }, [open]);
 
@@ -58,6 +82,14 @@ export function InlinePromptPanel({
     await copyPlainText(promptText);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2200);
+  };
+
+  const handleOpenGemini = () => {
+    void copyPlainText(promptText);
+    setCopied(true);
+    setGeminiHint(true);
+    window.setTimeout(() => setCopied(false), 2500);
+    window.setTimeout(() => setGeminiHint(false), 5000);
   };
 
   const handleSave = () => {
@@ -75,7 +107,7 @@ export function InlinePromptPanel({
           <div className="min-w-0">
             <div className="text-xs sm:text-sm font-bold truncate">{title}</div>
             <div className="text-[11px] text-indigo-100 truncate">
-              Prompt diperbarui otomatis dari form di atas. Anda bisa mengedit sebelum menyalin ke Gemini.
+              Sudah dilengkapi identitas sekolah &amp; guru. Unduh Word/PDF atau langsung buka Google Gemini AI.
             </div>
           </div>
         </div>
@@ -115,6 +147,13 @@ export function InlinePromptPanel({
           className="w-full p-3.5 text-xs sm:text-[13px] font-mono leading-relaxed border border-violet-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500"
         />
 
+        {geminiHint && (
+          <div className="text-[11.5px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+            Prompt sudah <strong>otomatis disalin</strong>! Di tab Google Gemini AI yang terbuka, cukup tekan{' '}
+            <strong>Ctrl + V</strong> (tempel) lalu kirim.
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
             <span className="font-mono tabular-nums">{promptText.length} karakter</span>
@@ -130,6 +169,22 @@ export function InlinePromptPanel({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => exportPromptToWord(baseFileName, title, promptText, profile)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Unduh Word
+            </button>
+            <button
+              type="button"
+              onClick={() => exportPromptToPdf(baseFileName, title, promptText, profile)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100 cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              Unduh PDF
+            </button>
             {onSaveToArchive && (
               <button
                 type="button"
@@ -137,21 +192,31 @@ export function InlinePromptPanel({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 {saved ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Save className="w-3.5 h-3.5" />}
-                {saved ? 'Tersimpan di Arsip' : 'Simpan Prompt'}
+                {saved ? 'Tersimpan' : 'Simpan'}
               </button>
             )}
             <button
               type="button"
               onClick={handleCopy}
-              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                 copied
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#0f1f4b] text-white hover:bg-[#19306e]'
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  : 'border-slate-300 bg-white text-[#0f1f4b] hover:bg-slate-50'
               }`}
             >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-amber-300" />}
-              {copied ? 'Prompt Tersalin!' : 'Salin Prompt'}
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Tersalin!' : 'Salin Prompt'}
             </button>
+            <a
+              href={GEMINI_APP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleOpenGemini}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#0f1f4b] text-white hover:bg-[#19306e] transition-colors whitespace-nowrap"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-amber-300" />
+              Salin &amp; Buka Gemini AI
+            </a>
           </div>
         </div>
       </div>

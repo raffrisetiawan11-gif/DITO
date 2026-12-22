@@ -800,6 +800,7 @@ export function ModulAjarView({
       profilPelajar: selectedProfil,
       rencanaPertemuan,
       lkpdList: lkpdReferensi.map((l) => l.judul),
+      profile,
     });
   }, [
     kelas,
@@ -819,6 +820,7 @@ export function ModulAjarView({
     selectedProfil,
     meetingPlans,
     documents,
+    profile,
   ]);
 
   const handleQuickCopyPrompt = async () => {
@@ -1319,6 +1321,8 @@ export function ModulAjarView({
         customPrompt={customPrompt}
         onCustomPromptChange={setCustomPrompt}
         onClose={() => setShowPromptPanel(false)}
+        profile={profile}
+        downloadName={`Prompt_Modul_${genre}_Kls_${kelas}`}
         onSaveToArchive={(editedPrompt) => {
           onSaveDocument({
             id: `prompt_${Date.now()}`,
