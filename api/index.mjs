@@ -13,7 +13,7 @@ app.use(express.json({ limit: "5mb" }));
 var PORT = Number(process.env.PORT || 3e3);
 var MODEL = "gemini-helium";
 function getAiClient() {
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "").trim();
   if (!apiKey) {
     throw new Error(
       IS_VERCEL ? "GEMINI_API_KEY belum dikonfigurasi di Vercel. Buka Settings > Environment Variables, tambahkan GEMINI_API_KEY (Production), lalu lakukan Redeploy." : "GEMINI_API_KEY belum dikonfigurasi pada server (Settings > Secrets)."
@@ -23,6 +23,51 @@ function getAiClient() {
     apiKey,
     httpOptions: { headers: { "User-Agent": "aistudio-build" } }
   });
+}
+function extractApiErrorDetails(err) {
+  const obj = err && typeof err === "object" ? err : {};
+  const statusCode = typeof obj.statusCode === "number" ? obj.statusCode : typeof obj.status === "number" ? obj.status : void 0;
+  const rawMessage = err instanceof Error ? err.message : String(err || "Terjadi kesalahan pada server.");
+  let upstreamMessage = "";
+  let upstreamStatus = "";
+  const reasons = [];
+  const inspectPayload = (payload) => {
+    if (!payload) return;
+    if (typeof payload === "string") {
+      const trimmed = payload.trim();
+      if (!trimmed) return;
+      try {
+        inspectPayload(JSON.parse(trimmed));
+      } catch {
+        if (!upstreamMessage) upstreamMessage = trimmed.slice(0, 400);
+      }
+      return;
+    }
+    if (Array.isArray(payload)) {
+      for (const item of payload) inspectPayload(item);
+      return;
+    }
+    if (typeof payload === "object") {
+      const rec = payload;
+      const nestedErr = rec.error && typeof rec.error === "object" ? rec.error : rec;
+      if (typeof nestedErr.message === "string" && nestedErr.message.trim() && !upstreamMessage) {
+        upstreamMessage = nestedErr.message.trim();
+      }
+      if (typeof nestedErr.status === "string" && nestedErr.status.trim() && !upstreamStatus) {
+        upstreamStatus = nestedErr.status.trim();
+      }
+      if (Array.isArray(nestedErr.details)) {
+        for (const d of nestedErr.details) {
+          if (d && typeof d === "object" && typeof d.reason === "string") {
+            reasons.push(String(d.reason));
+          }
+        }
+      }
+    }
+  };
+  inspectPayload(obj.body);
+  inspectPayload(obj.error);
+  return { statusCode, rawMessage, upstreamMessage, upstreamStatus, reasons };
 }
 async function generateStructuredJson(systemInstruction, userPrompt, schema) {
   const ai = getAiClient();
@@ -47,8 +92,9 @@ async function generateStructuredJson(systemInstruction, userPrompt, schema) {
       return JSON.parse(text);
     } catch (err) {
       lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("API_KEY_INVALID") || msg.includes("PERMISSION_DENIED") || msg.includes("403") || msg.includes("400")) {
+      const info = extractApiErrorDetails(err);
+      const combined = `${info.rawMessage} ${info.upstreamMessage} ${info.upstreamStatus} ${info.reasons.join(" ")}`;
+      if (info.statusCode === 400 || info.statusCode === 401 || info.statusCode === 403 || info.statusCode === 404 || combined.includes("API_KEY_INVALID") || combined.includes("PERMISSION_DENIED") || combined.includes("INVALID_ARGUMENT")) {
         break;
       }
       if (attempt === 0) {
@@ -59,16 +105,31 @@ async function generateStructuredJson(systemInstruction, userPrompt, schema) {
   throw lastError instanceof Error ? lastError : new Error("Gagal memanggil Gemini API.");
 }
 function sendApiError(res, err) {
-  const message = err instanceof Error ? err.message : "Terjadi kesalahan pada server.";
-  console.error("[DITO API Error]", message);
+  const info = extractApiErrorDetails(err);
+  const combined = `${info.rawMessage} ${info.upstreamMessage} ${info.upstreamStatus} ${info.reasons.join(" ")}`;
+  console.error("[DITO API Error]", {
+    statusCode: info.statusCode,
+    upstreamStatus: info.upstreamStatus,
+    reasons: info.reasons,
+    upstreamMessage: info.upstreamMessage || info.rawMessage
+  });
   let status = 500;
-  let userMessage = message;
-  if (message.includes("API_KEY_INVALID") || message.includes("PERMISSION_DENIED")) {
+  let userMessage = info.upstreamMessage || info.rawMessage;
+  if (info.reasons.includes("API_KEY_INVALID") || combined.includes("API_KEY_INVALID") || combined.includes("API key not valid") || combined.includes("PERMISSION_DENIED") || info.statusCode === 401 || info.statusCode === 403) {
     status = 403;
-    userMessage = IS_VERCEL ? "API Key Gemini tidak valid atau belum memiliki izin. Periksa nilai GEMINI_API_KEY di Vercel Settings > Environment Variables lalu Redeploy." : "API Key Gemini tidak valid atau belum memiliki izin. Periksa panel Settings > Secrets.";
-  } else if (message.includes("RESOURCE_EXHAUSTED") || message.includes("429")) {
+    userMessage = IS_VERCEL ? "API Key Gemini di Vercel tidak valid atau tidak memiliki izin. Buka Vercel Settings \u2192 Environment Variables, perbarui GEMINI_API_KEY (tanpa tanda kutip/spasi), lalu lakukan Redeploy." : "API Key Gemini tidak valid atau belum memiliki izin. Periksa panel Settings \u2192 Secrets.";
+  } else if (combined.includes("RESOURCE_EXHAUSTED") || info.statusCode === 429) {
     status = 429;
     userMessage = "Kuota permintaan Gemini API sedang penuh. Tunggu beberapa saat lalu coba lagi.";
+  } else if (combined.includes("NOT_FOUND") || info.statusCode === 404) {
+    status = 404;
+    userMessage = `Model AI "${MODEL}" tidak tersedia pada API Key ini. Detail: ${info.upstreamMessage || info.rawMessage}`;
+  } else if (info.statusCode === 400 || combined.includes("INVALID_ARGUMENT")) {
+    status = 400;
+    const cleanDetail = info.upstreamMessage || "Permintaan ditolak oleh layanan AI (400 INVALID_ARGUMENT).";
+    userMessage = cleanDetail.includes("httpMeta") ? "Permintaan ke layanan AI ditolak (400). Periksa kembali isian formulir dan pastikan GEMINI_API_KEY valid." : `Permintaan ke AI gagal: ${cleanDetail}`;
+  } else if (userMessage.includes("httpMeta")) {
+    userMessage = "Gagal terhubung ke layanan AI. Silakan coba beberapa saat lagi.";
   }
   res.status(status).json({ error: userMessage });
 }
@@ -533,8 +594,8 @@ ${rencanaPertemuan.map(
     const lkpdText = lkpdReferensi.length > 0 ? `
 - Daftar LKPD Pilihan Guru (WAJIB disebutkan & diintegrasikan dalam aktivitas siswa):
 ${lkpdReferensi.map((l, i) => `  ${i + 1}. ${l.judul}${l.catatan ? ` (${l.catatan})` : ""}`).join("\n")}` : "";
-    const systemInstruction = `Anda adalah guru penggerak dan penyusun Modul Ajar MGMP Bahasa Inggris SMP (Kurikulum Merdeka Fase D dengan 8 Dimensi Profil Lulusan). Susun modul ajar menggunakan pendekatan "${pendekatanPembelajaran}"${integrasiSsk ? " yang terintegrasi dengan Sekolah Siaga Kependudukan (SSK)" : ""}. Pastikan cakupan materi pertemuan diperluas secara kaya (kosakata kunci, struktur bahasa/grammar, contoh teks/konteks budaya, media autentik), terstruktur jelas per pertemuan, dan mengintegrasikan LKPD yang dipilih guru.`;
-    const userPrompt = `Buat Modul Ajar Bahasa Inggris SMP lengkap dengan spesifikasi:
+    const systemInstruction = `Anda adalah guru penggerak dan penyusun Modul Ajar / Rencana Pembelajaran Mendalam (RPM) MGMP Bahasa Inggris SMP sesuai kerangka Kurikulum Merdeka terbaru Kemendikdasmen (Fase D dengan 8 Dimensi Profil Lulusan: I. Identifikasi, II. Desain Pembelajaran, III. Pengalaman Belajar, IV. Asesmen Pembelajaran). Susun modul ajar menggunakan pendekatan "${pendekatanPembelajaran}"${integrasiSsk ? " yang terintegrasi dengan Sekolah Siaga Kependudukan (SSK)" : ""}. Pastikan cakupan materi pertemuan diperluas secara kaya (kosakata kunci, struktur bahasa/grammar, contoh teks/konteks budaya, media autentik), terstruktur jelas per pertemuan, dan mengintegrasikan LKPD yang dipilih guru.`;
+    const userPrompt = `Buat Modul Ajar / RPM Bahasa Inggris SMP lengkap dengan spesifikasi:
 - Kelas / Semester: Kelas ${kelas} / ${semester} (Fase D)
 - Genre Teks: ${genre}
 - Topik Utama: ${topik}
@@ -549,6 +610,15 @@ ${lkpdReferensi.map((l, i) => `  ${i + 1}. ${l.judul}${l.catatan ? ` (${l.catata
 ${tujuanPembelajaranInput.map((tp, i) => `  ${i + 1}. ${tp}`).join("\n")}` : ""}${rencanaText}${lkpdText}
 
 ${syntaxInstruction}${sskInstruction}
+
+KETENTUAN KERANGKA RPM TERBARU (WAJIB):
+- "capaianPembelajaran": uraikan ringkas CP Bahasa Inggris Fase D (Menyimak-Berbicara, Membaca-Memirsa, Menulis-Mempresentasikan) yang relevan dengan topik ini.
+- "lintasDisiplin": sebutkan 2\u20133 mata pelajaran lintas disiplin yang terkait beserta keterkaitannya (mis. IPS, Informatika, Seni Budaya, IPA).
+- "kemitraanPembelajaran": pihak/mitra yang dapat dilibatkan (mis. guru mata pelajaran lain, teman sejawat, orang tua, komunitas lokal/perpustakaan).
+- "lingkunganPembelajaran": pengaturan ruang kelas fisik, ruang virtual, dan budaya belajar (aman, inklusif, kolaboratif).
+- "pemanfaatanDigital": alat/platform digital konkret yang relevan dan realistis untuk SMP Indonesia (mis. video singkat, kamus daring, Canva, Quizizz/Wordwall, Padlet, proyektor/LCD).
+- "asesmenAwal": strategi asesmen diagnostik/awal pembelajaran (pertanyaan lisan, kuis singkat, atau pemetaan kesiapan awal).
+- "asesmenProses": strategi asesmen pada proses pembelajaran (observasi sikap/kolaborasi, penilaian progres LKPD, umpan balik sejawat).
 
 KETENTUAN MULTI-PERTEMUAN (WAJIB):
 - Array "pertemuanList" WAJIB berisi TEPAT ${jumlahPertemuan} objek (pertemuanKe: 1 sampai ${jumlahPertemuan}).
@@ -587,6 +657,11 @@ Dan "rubrik" memuat 4-5 aspek penilaian ${rubrikSkill} (untuk Writing: Content, 
         kompetensiAwal: { type: "string" },
         saranaPrasarana: { type: "string" },
         targetPesertaDidik: { type: "string" },
+        capaianPembelajaran: { type: "string" },
+        lintasDisiplin: { type: "string" },
+        kemitraanPembelajaran: { type: "string" },
+        lingkunganPembelajaran: { type: "string" },
+        pemanfaatanDigital: { type: "string" },
         tujuanPembelajaran: { type: "array", items: { type: "string" } },
         pemahamanBermakna: { type: "string" },
         pertanyaanPemantik: { type: "array", items: { type: "string" } },
@@ -621,6 +696,8 @@ Dan "rubrik" memuat 4-5 aspek penilaian ${rubrikSkill} (untuk Writing: Content, 
             ]
           }
         },
+        asesmenAwal: { type: "string" },
+        asesmenProses: { type: "string" },
         asesmenFormatif: { type: "string" },
         asesmenSumatif: { type: "string" },
         rubrikSkill: { type: "string" },
@@ -659,6 +736,11 @@ Dan "rubrik" memuat 4-5 aspek penilaian ${rubrikSkill} (untuk Writing: Content, 
         "kompetensiAwal",
         "saranaPrasarana",
         "targetPesertaDidik",
+        "capaianPembelajaran",
+        "lintasDisiplin",
+        "kemitraanPembelajaran",
+        "lingkunganPembelajaran",
+        "pemanfaatanDigital",
         "tujuanPembelajaran",
         "pemahamanBermakna",
         "pertanyaanPemantik",
@@ -666,6 +748,8 @@ Dan "rubrik" memuat 4-5 aspek penilaian ${rubrikSkill} (untuk Writing: Content, 
         "intiGba",
         "penutup",
         "pertemuanList",
+        "asesmenAwal",
+        "asesmenProses",
         "asesmenFormatif",
         "asesmenSumatif",
         "rubrikSkill",

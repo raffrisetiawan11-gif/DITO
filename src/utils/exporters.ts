@@ -34,24 +34,26 @@ export function buildLetterheadHtml(profile: SchoolProfile): string {
 
 export function buildSignatureHtml(profile: SchoolProfile): string {
   return `
-    <table style="width:100%;border:none;border-collapse:collapse;margin-top:28px;font-family:'Times New Roman',serif;font-size:10.5pt;">
-      <tr>
-        <td style="width:50%;border:none;text-align:left;vertical-align:top;padding-right:16px;">
-          <div>Mengetahui,</div>
-          <div>Kepala ${escapeHtml(profile.namaSekolah || 'Sekolah')}</div>
-          <div style="height:58px;"></div>
-          <div style="font-weight:bold;text-decoration:underline;">${escapeHtml(profile.namaKepsek || '........................')}</div>
-          <div>NIP. ${escapeHtml(profile.nipKepsek || '-')}</div>
-        </td>
-        <td style="width:50%;border:none;text-align:left;vertical-align:top;padding-left:36px;">
-          <div>${escapeHtml(profile.kotaTtd || 'Kota')}, ${escapeHtml(profile.tanggalTtd || '')}</div>
-          <div>Guru Mata Pelajaran Bahasa Inggris</div>
-          <div style="height:58px;"></div>
-          <div style="font-weight:bold;text-decoration:underline;">${escapeHtml(profile.namaGuru || '........................')}</div>
-          <div>NIP/NUPTK. ${escapeHtml(profile.nipGuru || '-')}</div>
-        </td>
-      </tr>
-    </table>
+    <div style="page-break-inside:avoid;break-inside:avoid;margin-top:28px;">
+      <table style="width:100%;border:none;border-collapse:collapse;page-break-inside:avoid;break-inside:avoid;font-family:'Times New Roman',serif;font-size:10.5pt;">
+        <tr style="page-break-inside:avoid;break-inside:avoid;">
+          <td style="width:50%;border:none;text-align:left;vertical-align:top;padding:0 16px 0 0;">
+            <div>Mengetahui,</div>
+            <div>Kepala ${escapeHtml(profile.namaSekolah || 'Sekolah')}</div>
+            <div style="height:60px;"></div>
+            <div style="font-weight:bold;text-decoration:underline;">${escapeHtml(profile.namaKepsek || '..............................')}</div>
+            <div style="font-size:9.5pt;">NIP. ${escapeHtml(profile.nipKepsek || '-')}</div>
+          </td>
+          <td style="width:50%;border:none;text-align:left;vertical-align:top;padding:0 0 0 36px;">
+            <div>${escapeHtml(profile.kotaTtd || 'Kota')}, ${escapeHtml(profile.tanggalTtd || '')}</div>
+            <div>Guru Mata Pelajaran Bahasa Inggris</div>
+            <div style="height:60px;"></div>
+            <div style="font-weight:bold;text-decoration:underline;">${escapeHtml(profile.namaGuru || '..............................')}</div>
+            <div style="font-size:9.5pt;">NIP/NUPTK. ${escapeHtml(profile.nipGuru || '-')}</div>
+          </td>
+        </tr>
+      </table>
+    </div>
   `;
 }
 

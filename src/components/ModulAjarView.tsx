@@ -14,6 +14,9 @@ import {
   Trash2,
   BookOpen,
   FileCode2,
+  ChevronDown,
+  ChevronUp,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type {
   ModulData,
@@ -185,6 +188,34 @@ function getNormalizedPertemuan(d: ModulData): ModulPertemuan[] {
   ];
 }
 
+function getRpmDefaults(d: ModulData) {
+  return {
+    capaianPembelajaran:
+      d.capaianPembelajaran ||
+      `Pada akhir Fase D, peserta didik menggunakan teks lisan, tulisan, dan visual dalam Bahasa Inggris untuk berinteraksi dan berkomunikasi dalam konteks kehidupan sehari-hari terkait ${d.genre} (${d.topik}) pada elemen Menyimak–Berbicara, Membaca–Memirsa, serta Menulis–Mempresentasikan.`,
+    lintasDisiplin:
+      d.lintasDisiplin ||
+      'Bahasa Indonesia (struktur teks & koherensi), IPS (konteks sosial & budaya), serta Informatika (literasi & produksi media digital sederhana).',
+    kemitraanPembelajaran:
+      d.kemitraanPembelajaran ||
+      'Kolaborasi antarteman sejawat (peer feedback), guru mata pelajaran terkait, perpustakaan sekolah, serta dukungan orang tua/wali dalam proyek rumah.',
+    lingkunganPembelajaran:
+      d.lingkunganPembelajaran ||
+      'Ruang kelas yang aman, inklusif, dan mendukung diskusi kelompok kecil; dikombinasikan dengan ruang virtual/papan pajang karya siswa.',
+    pemanfaatanDigital:
+      d.pemanfaatanDigital ||
+      d.saranaPrasarana ||
+      'Proyektor/LCD, video/audio autentik, kamus daring, Quizizz/Wordwall, atau Canva untuk produk kreatif siswa.',
+    asesmenAwal:
+      d.asesmenAwal ||
+      'Tanya jawab pemantik, kuis kosakata singkat (diagnostic check), atau pemetaan kesiapan awal peserta didik sebelum kegiatan inti.',
+    asesmenProses:
+      d.asesmenProses ||
+      d.asesmenFormatif ||
+      'Observasi keaktifan diskusi & kolaborasi, penilaian progres LKPD, serta umpan balik lisan antarteman (peer assessment).',
+  };
+}
+
 interface ModulAjarViewProps {
   profile: SchoolProfile;
   documents: SavedDocument[];
@@ -231,6 +262,7 @@ export function ModulAjarView({
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
   const [promptCopied, setPromptCopied] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const allLkpdDocs = useMemo(
     () => documents.filter((d) => d.category === 'lkpd'),
@@ -478,6 +510,11 @@ export function ModulAjarView({
       kompetensiAwal: 'Peserta didik mengenal kosakata dasar terkait topik.',
       saranaPrasarana: 'Papan tulis, proyektor/LCD, LKPD cetak/digital, kamus, dan media audio/visual.',
       targetPesertaDidik: 'Peserta didik reguler SMP Fase D.',
+      capaianPembelajaran: `Pada akhir Fase D, peserta didik menggunakan teks lisan, tulisan, dan visual dalam Bahasa Inggris untuk berinteraksi dan berkomunikasi terkait ${genre} (${topik || 'topik pilihan'}) pada elemen Menyimak–Berbicara, Membaca–Memirsa, dan Menulis–Mempresentasikan.`,
+      lintasDisiplin: 'Bahasa Indonesia (struktur teks), IPS (konteks sosial/budaya), dan Informatika (media digital sederhana).',
+      kemitraanPembelajaran: 'Kolaborasi teman sejawat, guru mata pelajaran serumpun, perpustakaan sekolah, dan orang tua/wali.',
+      lingkunganPembelajaran: 'Ruang kelas inklusif dan kolaboratif dengan penataan diskusi kelompok serta papan pajang karya.',
+      pemanfaatanDigital: 'Video/audio autentik, kamus daring, proyektor/LCD, serta Canva/Quizizz bila tersedia.',
       tujuanPembelajaran:
         selectedTps.length > 0
           ? selectedTps
@@ -490,6 +527,8 @@ export function ModulAjarView({
       pendahuluan: manualPertemuan[0].pendahuluan,
       intiGba: manualPertemuan[0].inti,
       penutup: manualPertemuan[0].penutup,
+      asesmenAwal: 'Tanya jawab pemantik dan pengecekan kosakata awal secara lisan/tertulis singkat.',
+      asesmenProses: 'Observasi keaktifan diskusi, kolaborasi kelompok, dan penilaian progres pengerjaan LKPD.',
       asesmenFormatif: 'Observasi keaktifan diskusi, tanya jawab lisan, dan progres LKPD.',
       asesmenSumatif: `Penilaian produk ${rubrikSkill} sesuai rubrik analitik.`,
       rubrikSkill,
@@ -603,45 +642,51 @@ export function ModulAjarView({
     const pend = normalizeApproachLabel(d.pendekatanPembelajaran);
     const syntaxTitle = getSyntaxHeading(pend);
     const meetings = getNormalizedPertemuan(d);
+    const rpm = getRpmDefaults(d);
     const lkpdRows = (d.lkpdReferensi || []).length > 0
       ? `<ul>${(d.lkpdReferensi || []).map((l) => `<li><strong>${l.judul}</strong>${l.catatan ? ` (${l.catatan})` : ''}</li>`).join('')}</ul>`
       : '<p><em>Sesuai keterangan pada masing-masing pertemuan.</em></p>';
 
     return `
-    <h2 style="text-align:center;margin-bottom:4px;">MODUL AJAR BAHASA INGGRIS</h2>
+    <h2 style="text-align:center;margin-bottom:2px;font-size:13pt;">MODUL AJAR / RENCANA PEMBELAJARAN MENDALAM</h2>
     <p style="text-align:center;margin-top:0;font-size:11pt;"><strong>${d.judul}</strong></p>
-    <p style="text-align:center;margin-top:0;font-size:9.5pt;color:#475569;">Kelas ${d.kelas} / Semester ${d.semester} &middot; Fase D &middot; ${meetings.length} Pertemuan (${d.alokasiWaktu})</p>
+    <p style="text-align:center;margin-top:0;font-size:9.5pt;color:#475569;">Bahasa Inggris &middot; Kelas ${d.kelas} / Semester ${d.semester} &middot; Fase D &middot; Tahun Ajaran ${profile.tahunAjaran || '-'}</p>
 
-    <h3>A. Identitas Modul</h3>
+    <h3>I. IDENTIFIKASI</h3>
     <table>
       <tbody>
-        <tr><th style="width:24%;background:#f1f5f9;">Nama Guru</th><td style="width:26%;">${profile.namaGuru || '-'}</td><th style="width:24%;background:#f1f5f9;">Satuan Pendidikan</th><td>${profile.namaSekolah || '-'}</td></tr>
-        <tr><th style="background:#f1f5f9;">Kelas / Semester</th><td>Kelas ${d.kelas} / ${d.semester} (Fase D)</td><th style="background:#f1f5f9;">Genre / Topik</th><td>${d.genre} — ${d.topik}</td></tr>
-        <tr><th style="background:#f1f5f9;">Pendekatan</th><td><strong>${pend}</strong></td><th style="background:#f1f5f9;">Model Pembelajaran</th><td>${d.modelPembelajaran}</td></tr>
-        <tr><th style="background:#f1f5f9;">Alokasi Waktu</th><td>${meetings.length} Pertemuan (${d.alokasiWaktu})</td><th style="background:#f1f5f9;">Target Siswa</th><td>${d.targetPesertaDidik}</td></tr>
-        <tr><th style="background:#f1f5f9;">Profil Lulusan</th><td colspan="3">${d.profilPelajar.join(', ')}</td></tr>
-        <tr><th style="background:#f1f5f9;">Kompetensi Awal</th><td colspan="3">${d.kompetensiAwal}</td></tr>
-        <tr><th style="background:#f1f5f9;">Sarana &amp; Prasarana</th><td colspan="3">${d.saranaPrasarana}</td></tr>
-        ${d.integrasiSsk ? `<tr><th style="background:#f1f5f9;">Integrasi SSK</th><td colspan="3"><strong>${d.temaSsk || 'Sekolah Siaga Kependudukan'}</strong>${d.catatanSsk ? ` — ${d.catatanSsk}` : ''}</td></tr>` : ''}
+        <tr><th style="width:22%;background:#f1f5f9;">Satuan Pendidikan</th><td style="width:28%;">${profile.namaSekolah || '-'}</td><th style="width:22%;background:#f1f5f9;">Mata Pelajaran</th><td>Bahasa Inggris</td></tr>
+        <tr><th style="background:#f1f5f9;">Nama Guru</th><td>${profile.namaGuru || '-'}</td><th style="background:#f1f5f9;">Tahun Ajaran</th><td>${profile.tahunAjaran || '-'}</td></tr>
+        <tr><th style="background:#f1f5f9;">Kelas / Fase / Semester</th><td>Kelas ${d.kelas} / Fase D / ${d.semester}</td><th style="background:#f1f5f9;">Alokasi Waktu</th><td>${meetings.length} Pertemuan (${d.alokasiWaktu})</td></tr>
+        <tr><th style="background:#f1f5f9;">Topik / Genre</th><td colspan="3">${d.genre} — ${d.topik}</td></tr>
+        <tr><th style="background:#f1f5f9;">Peserta Didik</th><td colspan="3"><strong>Target:</strong> ${d.targetPesertaDidik}<br/><strong>Kesiapan / Kompetensi Awal:</strong> ${d.kompetensiAwal}</td></tr>
+        <tr><th style="background:#f1f5f9;">Materi Pelajaran</th><td colspan="3">${d.materiTerkait || `${d.genre} — ${d.topik}`}</td></tr>
+        <tr><th style="background:#f1f5f9;">Dimensi Profil Lulusan</th><td colspan="3">${d.profilPelajar.join(', ')}</td></tr>
       </tbody>
     </table>
 
-    <h3>B. Tujuan &amp; Ringkasan Materi</h3>
-    <p><strong>1. Tujuan Pembelajaran:</strong></p>
-    <ol>${d.tujuanPembelajaran.map((t) => `<li>${t}</li>`).join('')}</ol>
-    <p><strong>2. Pemahaman Bermakna:</strong> ${d.pemahamanBermakna}</p>
-    <p><strong>3. Pertanyaan Pemantik:</strong></p>
-    <ul>${d.pertanyaanPemantik.map((q) => `<li><em>${q}</em></li>`).join('')}</ul>
-    <p><strong>4. Cakupan Materi:</strong> ${d.materiTerkait || `${d.genre} — ${d.topik}`}</p>
-    <p><strong>5. LKPD yang Digunakan:</strong></p>
-    ${lkpdRows}
+    <h3>II. DESAIN PEMBELAJARAN</h3>
+    <table>
+      <tbody>
+        <tr><th style="width:26%;background:#f1f5f9;">Capaian Pembelajaran (Fase D)</th><td>${rpm.capaianPembelajaran}</td></tr>
+        <tr><th style="background:#f1f5f9;">Lintas Disiplin Ilmu</th><td>${rpm.lintasDisiplin}${d.integrasiSsk ? `<br/><strong>Integrasi SSK:</strong> ${d.temaSsk || 'Sekolah Siaga Kependudukan'}${d.catatanSsk ? ` — ${d.catatanSsk}` : ''}` : ''}</td></tr>
+        <tr><th style="background:#f1f5f9;">Tujuan Pembelajaran</th><td><ol style="margin:0 0 0 16px;padding:0;">${d.tujuanPembelajaran.map((t) => `<li>${t}</li>`).join('')}</ol></td></tr>
+        <tr><th style="background:#f1f5f9;">Pemahaman Bermakna</th><td>${d.pemahamanBermakna}</td></tr>
+        <tr><th style="background:#f1f5f9;">Pertanyaan Pemantik</th><td><ul style="margin:0 0 0 16px;padding:0;">${d.pertanyaanPemantik.map((q) => `<li><em>${q}</em></li>`).join('')}</ul></td></tr>
+        <tr><th style="background:#f1f5f9;">Praktik Pedagogis</th><td><strong>Pendekatan:</strong> ${pend}<br/><strong>Model:</strong> ${d.modelPembelajaran}</td></tr>
+        <tr><th style="background:#f1f5f9;">Kemitraan Pembelajaran</th><td>${rpm.kemitraanPembelajaran}</td></tr>
+        <tr><th style="background:#f1f5f9;">Lingkungan Pembelajaran</th><td>${rpm.lingkunganPembelajaran}</td></tr>
+        <tr><th style="background:#f1f5f9;">Pemanfaatan Digital &amp; Sarana</th><td>${rpm.pemanfaatanDigital}${d.saranaPrasarana && d.saranaPrasarana !== rpm.pemanfaatanDigital ? `<br/><strong>Sarana/Media:</strong> ${d.saranaPrasarana}` : ''}</td></tr>
+        <tr><th style="background:#f1f5f9;">LKPD yang Digunakan</th><td>${lkpdRows}</td></tr>
+      </tbody>
+    </table>
 
-    <h3>C. Langkah Pembelajaran (${syntaxTitle})</h3>
-    ${d.prinsipMendalam ? `<p style="font-size:9.5pt;background:#f8fafc;border:1px solid #cbd5e1;padding:6px 8px;"><em>${d.prinsipMendalam}</em></p>` : ''}
+    <h3>III. PENGALAMAN BELAJAR</h3>
+    <p style="font-size:9.5pt;background:#f8fafc;border:1px solid #cbd5e1;padding:6px 8px;"><strong>${syntaxTitle}</strong>${d.prinsipMendalam ? ` — <em>${d.prinsipMendalam}</em>` : ''}</p>
     ${meetings
       .map(
         (m) => `
-      <div style="border:1px solid #94a3b8;margin-bottom:14px;">
+      <div style="border:1px solid #94a3b8;margin-bottom:14px;page-break-inside:avoid;">
         <div style="background:#0f1f4b;color:#ffffff;padding:6px 10px;font-weight:bold;">
           Pertemuan ${m.pertemuanKe}: ${m.judulPertemuan} (${m.alokasiWaktu})
         </div>
@@ -651,9 +696,9 @@ export function ModulAjarView({
           ${m.lkpdDigunakan ? `<strong>LKPD:</strong> ${m.lkpdDigunakan}` : ''}
         </div>
         <div style="padding:8px 10px;">
-          <p style="margin:2px 0;"><strong>1. Pendahuluan:</strong></p>
+          <p style="margin:2px 0;"><strong>1. Awal / Pendahuluan:</strong></p>
           <ul style="margin-top:2px;">${m.pendahuluan.map((p) => `<li>${p}</li>`).join('')}</ul>
-          <p style="margin:6px 0 3px;"><strong>2. Kegiatan Inti:</strong></p>
+          <p style="margin:6px 0 3px;"><strong>2. Inti (Memahami · Mengaplikasi · Merefleksi):</strong></p>
           <table>
             <thead><tr><th style="width:22%">Tahap &amp; Waktu</th><th style="width:39%">Aktivitas Guru</th><th style="width:39%">Aktivitas Siswa</th></tr></thead>
             <tbody>${m.inti.map((g) => `<tr><td><strong>${g.tahap}</strong><br/>${g.judul}<br/><em>(${g.alokasi})</em></td><td>${g.aktivitasGuru}</td><td>${g.aktivitasSiswa}</td></tr>`).join('')}</tbody>
@@ -665,21 +710,21 @@ export function ModulAjarView({
       )
       .join('')}
 
-    <h3>D. Asesmen &amp; Tindak Lanjut (${d.rubrikSkill})</h3>
+    <h3>IV. ASESMEN PEMBELAJARAN</h3>
     <table>
       <tbody>
-        <tr><th style="width:50%;background:#f1f5f9;">Asesmen Formatif</th><th style="width:50%;background:#f1f5f9;">Asesmen Sumatif</th></tr>
-        <tr><td>${d.asesmenFormatif}</td><td>${d.asesmenSumatif}</td></tr>
+        <tr><th style="width:33%;background:#f1f5f9;">Asesmen Awal (Diagnostik)</th><th style="width:33%;background:#f1f5f9;">Asesmen Proses (Formatif)</th><th style="width:34%;background:#f1f5f9;">Asesmen Akhir (Sumatif)</th></tr>
+        <tr><td>${rpm.asesmenAwal}</td><td>${rpm.asesmenProses}</td><td>${d.asesmenSumatif}</td></tr>
       </tbody>
     </table>
-    <p><strong>Rubrik Penilaian (${d.rubrikSkill}):</strong></p>
+    <p><strong>Rubrik Penilaian Analitik (${d.rubrikSkill}):</strong></p>
     <table>
       <thead><tr><th>Aspek</th><th>Bobot</th><th>Skor 4 (Sangat Baik)</th><th>Skor 3 (Baik)</th><th>Skor 2 (Cukup)</th><th>Skor 1 (Kurang)</th></tr></thead>
       <tbody>${d.rubrik.map((r) => `<tr><td><strong>${r.aspek}</strong></td><td style="text-align:center">${r.bobot}</td><td>${r.skor4}</td><td>${r.skor3}</td><td>${r.skor2}</td><td>${r.skor1}</td></tr>`).join('')}</tbody>
     </table>
     <table>
       <tbody>
-        <tr><th style="width:50%;background:#f1f5f9;">Remedial</th><th style="width:50%;background:#f1f5f9;">Pengayaan</th></tr>
+        <tr><th style="width:50%;background:#f1f5f9;">Program Remedial</th><th style="width:50%;background:#f1f5f9;">Program Pengayaan</th></tr>
         <tr><td>${d.remedial}</td><td>${d.pengayaan}</td></tr>
       </tbody>
     </table>
@@ -690,25 +735,47 @@ export function ModulAjarView({
     if (!data) return;
     const pend = normalizeApproachLabel(data.pendekatanPembelajaran);
     const meetings = getNormalizedPertemuan(data);
+    const rpm = getRpmDefaults(data);
     const text = [
-      `MODUL AJAR: ${data.judul}`,
-      `Kelas ${data.kelas} / ${data.semester} | Genre: ${data.genre} | Topik: ${data.topik}`,
-      `Pendekatan: ${pend} | Model: ${data.modelPembelajaran} | ${meetings.length} Pertemuan (${data.alokasiWaktu})`,
-      ...(data.materiTerkait ? [`Cakupan Materi: ${data.materiTerkait}`] : []),
+      `MODUL AJAR / RENCANA PEMBELAJARAN MENDALAM: ${data.judul}`,
+      `Bahasa Inggris | Kelas ${data.kelas} (Fase D) / ${data.semester} | TA ${profile.tahunAjaran || '-'}`,
+      `I. IDENTIFIKASI`,
+      `Satuan Pendidikan: ${profile.namaSekolah || '-'} | Guru: ${profile.namaGuru || '-'}`,
+      `Topik/Genre: ${data.genre} — ${data.topik} | ${meetings.length} Pertemuan (${data.alokasiWaktu})`,
+      `Target & Kesiapan Awal: ${data.targetPesertaDidik} | ${data.kompetensiAwal}`,
+      `Materi Pelajaran: ${data.materiTerkait || `${data.genre} — ${data.topik}`}`,
+      `8 Dimensi Profil Lulusan: ${data.profilPelajar.join(', ')}`,
+      '',
+      `II. DESAIN PEMBELAJARAN`,
+      `Capaian Pembelajaran: ${rpm.capaianPembelajaran}`,
+      `Lintas Disiplin: ${rpm.lintasDisiplin}`,
       ...(data.integrasiSsk ? [`Integrasi SSK: ${data.temaSsk || ''} — ${data.catatanSsk || ''}`] : []),
+      `Tujuan Pembelajaran:`,
+      ...data.tujuanPembelajaran.map((t, i) => `  ${i + 1}. ${t}`),
+      `Praktik Pedagogis: ${pend} | ${data.modelPembelajaran}`,
+      `Kemitraan: ${rpm.kemitraanPembelajaran}`,
+      `Lingkungan: ${rpm.lingkunganPembelajaran}`,
+      `Pemanfaatan Digital: ${rpm.pemanfaatanDigital}`,
       '',
-      'TUJUAN PEMBELAJARAN:',
-      ...data.tujuanPembelajaran.map((t, i) => `${i + 1}. ${t}`),
-      '',
+      `III. PENGALAMAN BELAJAR`,
       ...meetings.flatMap((m) => [
-        `=== PERTEMUAN ${m.pertemuanKe}: ${m.judulPertemuan} (${m.alokasiWaktu}) ===`,
+        `--- Pertemuan ${m.pertemuanKe}: ${m.judulPertemuan} (${m.alokasiWaktu}) ---`,
         `Materi: ${m.materiPertemuan}`,
         ...(m.lkpdDigunakan ? [`LKPD: ${m.lkpdDigunakan}`] : []),
-        `Pendahuluan: ${m.pendahuluan.join(' ')}`,
+        `Awal/Pendahuluan: ${m.pendahuluan.join(' ')}`,
         ...m.inti.map((g) => `[${g.tahap} - ${g.alokasi}] ${g.judul}\nGuru: ${g.aktivitasGuru}\nSiswa: ${g.aktivitasSiswa}`),
         `Penutup: ${m.penutup.join(' ')}`,
         '',
       ]),
+      `IV. ASESMEN PEMBELAJARAN`,
+      `Asesmen Awal: ${rpm.asesmenAwal}`,
+      `Asesmen Proses: ${rpm.asesmenProses}`,
+      `Asesmen Akhir/Sumatif: ${data.asesmenSumatif}`,
+      `Remedial: ${data.remedial}`,
+      `Pengayaan: ${data.pengayaan}`,
+      '',
+      `Mengetahui, Kepala ${profile.namaSekolah || 'Sekolah'}: ${profile.namaKepsek || '-'} (NIP. ${profile.nipKepsek || '-'})`,
+      `${profile.kotaTtd || 'Kota'}, ${profile.tanggalTtd || ''} — Guru Mapel: ${profile.namaGuru || '-'} (NIP/NUPTK. ${profile.nipGuru || '-'})`,
     ].join('\n');
     await copyPlainText(text);
   };
@@ -831,386 +898,419 @@ export function ModulAjarView({
       {activeMainTab === 'modul' && (
         <>
 
-      <form
-        onSubmit={handleGenerate}
-        className="no-print bg-white border border-slate-200 rounded-xl shadow-xs p-5 sm:p-6 space-y-5"
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <label className="block">
-            <span className="text-xs font-semibold text-slate-700">Kelas</span>
-            <select
-              value={kelas}
-              onChange={(e) => setKelas(e.target.value)}
-              className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="7">Kelas 7</option>
-              <option value="8">Kelas 8</option>
-              <option value="9">Kelas 9</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-xs font-semibold text-slate-700">Semester</span>
-            <select
-              value={semester}
-              onChange={(e) => setSemester(e.target.value)}
-              className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="Ganjil">Ganjil</option>
-              <option value="Genap">Genap</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-xs font-semibold text-slate-700">Genre Teks Bahasa Inggris</span>
-            <select
-              value={genre}
-              onChange={(e) => setGenre(e.target.value)}
-              className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-            >
-              {GENRE_OPTIONS.map((g) => (
-                <option key={g} value={g}>{g}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-xs font-semibold text-slate-700">Fokus Rubrik Asesmen</span>
-            <select
-              value={rubrikSkill}
-              onChange={(e) => setRubrikSkill(e.target.value as 'Writing' | 'Speaking')}
-              className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="Writing">Writing (Menulis)</option>
-              <option value="Speaking">Speaking (Berbicara)</option>
-            </select>
-          </label>
-        </div>
+      {(() => {
+        const customPlanCount = meetingPlans.filter(
+          (p) => p.fokusMateri.trim() || p.lkpdMode !== 'auto',
+        ).length;
+        const advancedCount =
+          (materiTerkait.trim() ? 1 : 0) +
+          (customPlanCount > 0 ? 1 : 0) +
+          (selectedTps.length > 0 ? 1 : 0) +
+          (integrasiSsk ? 1 : 0) +
+          (rubrikSkill !== 'Writing' ? 1 : 0) +
+          (modelPembelajaran !== 'Problem Based Learning (PBL)' ? 1 : 0);
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-6">
-            <MateriFieldWithPicker
-              documents={documents}
-              kelas={kelas}
-              semester={semester}
-              value={topik}
-              onChange={setTopik}
-              label="Topik / Judul Utama (Bebas / Pilih Langsung)"
-              placeholder="Contoh: My Unforgettable Holiday"
-            />
-          </div>
-          <label className="block lg:col-span-3">
-            <span className="text-xs font-semibold text-slate-700">Jumlah Pertemuan</span>
-            <select
-              value={jumlahPertemuan}
-              onChange={(e) => handleJumlahPertemuanChange(Number(e.target.value))}
-              className="mt-2 w-full min-h-[40px] px-3 py-2 text-sm font-semibold border border-indigo-200 rounded-lg bg-indigo-50/40 text-[#0f1f4b]"
-            >
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <option key={n} value={n}>{n} Pertemuan</option>
-              ))}
-            </select>
-          </label>
-          <label className="block lg:col-span-3">
-            <span className="text-xs font-semibold text-slate-700">Alokasi per Pertemuan</span>
-            <input
-              type="text"
-              list="durasi-presets"
-              value={durasiPerPertemuan}
-              onChange={(e) => setDurasiPerPertemuan(e.target.value)}
-              placeholder="2 x 40 menit"
-              className="mt-2 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
-            />
-            <datalist id="durasi-presets">
-              {DURASI_PRESETS.map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          </label>
-        </div>
-
-        {/* Broader Related Materials */}
-        <label className="block">
-          <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-indigo-600" />
-            Materi Pertemuan Terkait yang Lebih Luas (Opsional — AI akan memperkaya)
-          </span>
-          <textarea
-            rows={2}
-            value={materiTerkait}
-            onChange={(e) => setMateriTerkait(e.target.value)}
-            placeholder="Contoh: Meliputi kosakata wisata & budaya lokal, Simple Past Tense (regular/irregular verbs), time connectives, analisis vlog perjalanan, serta pembuatan poster digital."
-            className="mt-1.5 w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-          />
-        </label>
-
-        {/* Per-Meeting Focus & LKPD Selector */}
-        <div className="rounded-xl border border-indigo-100 bg-gradient-to-br from-slate-50 to-indigo-50/40 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-bold text-[#0f1f4b] uppercase tracking-wider flex items-center gap-1.5">
-                <CalendarDays className="w-4 h-4 text-indigo-600" />
-                Rincian Materi &amp; Pilihan LKPD per Pertemuan ({jumlahPertemuan} Pertemuan · {computedAlokasiWaktu})
-              </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Tentukan fokus materi dan LKPD khusus untuk tiap pertemuan. Daftar LKPD tersimpan otomatis difilter khusus <strong>Kelas {kelas}</strong> ({classLkpdDocs.length} tersedia
-                {allLkpdDocs.length > classLkpdDocs.length ? `, ${allLkpdDocs.length - classLkpdDocs.length} di kelas lain` : ''}).
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {meetingPlans.map((plan, idx) => {
-              const accent = MEETING_ACCENTS[idx % MEETING_ACCENTS.length];
-              return (
-                <div
-                  key={plan.pertemuanKe}
-                  className={`rounded-lg border ${accent.border} bg-white p-3 space-y-2.5 shadow-2xs`}
+        return (
+          <form
+            onSubmit={handleGenerate}
+            className="no-print bg-white border border-slate-200 rounded-xl shadow-xs p-4 sm:p-6 space-y-4"
+          >
+            {/* Essential Inputs (Always Visible — Simple & Fast) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-700">Kelas</span>
+                <select
+                  value={kelas}
+                  onChange={(e) => setKelas(e.target.value)}
+                  className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${accent.badge}`}>
-                      Pertemuan {plan.pertemuanKe}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">{durasiPerPertemuan}</span>
+                  <option value="7">Kelas 7</option>
+                  <option value="8">Kelas 8</option>
+                  <option value="9">Kelas 9</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-700">Semester</span>
+                <select
+                  value={semester}
+                  onChange={(e) => setSemester(e.target.value)}
+                  className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="Ganjil">Ganjil</option>
+                  <option value="Genap">Genap</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-700">Genre Teks</span>
+                <select
+                  value={genre}
+                  onChange={(e) => setGenre(e.target.value)}
+                  className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  {GENRE_OPTIONS.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-700">Pendekatan</span>
+                <select
+                  value={pendekatanPembelajaran}
+                  onChange={(e) => setPendekatanPembelajaran(e.target.value)}
+                  className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  {PENDEKATAN_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt.includes('STEM') ? 'STEM' : 'Pembelajaran Mendalam'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
+              <div className="lg:col-span-6">
+                <MateriFieldWithPicker
+                  documents={documents}
+                  kelas={kelas}
+                  semester={semester}
+                  value={topik}
+                  onChange={setTopik}
+                  label="Topik / Materi Utama"
+                  placeholder="Contoh: My Unforgettable Holiday"
+                />
+              </div>
+              <label className="block lg:col-span-3">
+                <span className="text-xs font-semibold text-slate-700">Pertemuan</span>
+                <select
+                  value={jumlahPertemuan}
+                  onChange={(e) => handleJumlahPertemuanChange(Number(e.target.value))}
+                  className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm font-semibold border border-indigo-200 rounded-lg bg-indigo-50/40 text-[#0f1f4b]"
+                >
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>{n} Pertemuan</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block lg:col-span-3">
+                <span className="text-xs font-semibold text-slate-700">Durasi / Pertemuan</span>
+                <input
+                  type="text"
+                  list="durasi-presets"
+                  value={durasiPerPertemuan}
+                  onChange={(e) => setDurasiPerPertemuan(e.target.value)}
+                  placeholder="2 x 40 menit"
+                  className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <datalist id="durasi-presets">
+                  {DURASI_PRESETS.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
+
+            {/* Collapsible Advanced Settings */}
+            <div className="border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-[#0f1f4b] transition-colors cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Pengaturan Lanjutan (Opsional)</span>
+                {advancedCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                    {advancedCount} diatur
+                  </span>
+                )}
+                {showAdvanced ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                <span className="text-[11px] font-normal text-slate-400 hidden sm:inline">
+                  TP/ATP, Materi &amp; LKPD per pertemuan, Model, Rubrik, 8 Dimensi Profil, SSK
+                </span>
+              </button>
+
+              {showAdvanced && (
+                <div className="mt-4 space-y-4 pt-4 border-t border-dashed border-slate-200">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-700">Model Pembelajaran</span>
+                      <select
+                        value={modelPembelajaran}
+                        onChange={(e) => setModelPembelajaran(e.target.value)}
+                        className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        {MODEL_OPTIONS.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-700">Fokus Rubrik Asesmen</span>
+                      <select
+                        value={rubrikSkill}
+                        onChange={(e) => setRubrikSkill(e.target.value as 'Writing' | 'Speaking')}
+                        className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        <option value="Writing">Writing (Menulis)</option>
+                        <option value="Speaking">Speaking (Berbicara)</option>
+                      </select>
+                    </label>
                   </div>
 
-                  <input
-                    type="text"
-                    value={plan.fokusMateri}
-                    onChange={(e) => updateMeetingPlan(idx, { fokusMateri: e.target.value })}
-                    placeholder={`Fokus materi P${plan.pertemuanKe} (kosongkan agar AI memperkaya otomatis)`}
-                    className="w-full min-h-[38px] px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  {/* TP Picker */}
+                  <TpFieldWithPicker
+                    documents={documents}
+                    kelas={kelas}
+                    semester={semester}
+                    selectedTps={selectedTps}
+                    onChangeTps={setSelectedTps}
+                    label="Tujuan Pembelajaran / ATP Acuan (Opsional)"
                   />
 
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
-                        LKPD Pertemuan {plan.pertemuanKe}
-                      </span>
-                      <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5">
-                        {(
-                          [
-                            ['auto', 'Otomatis'],
-                            ['saved', `Arsip Kls ${kelas} (${classLkpdDocs.length})`],
-                            ['manual', 'Manual'],
-                          ] as const
-                        ).map(([mode, lbl]) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => updateMeetingPlan(idx, { lkpdMode: mode })}
-                            className={`px-2 py-0.5 text-[10px] font-semibold rounded transition-colors cursor-pointer ${
-                              plan.lkpdMode === mode
-                                ? 'bg-white text-[#0f1f4b] shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                            }`}
+                  {/* Broader Related Materials */}
+                  <label className="block">
+                    <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                      Materi Pertemuan Terkait (Opsional — AI akan memperkaya)
+                    </span>
+                    <textarea
+                      rows={2}
+                      value={materiTerkait}
+                      onChange={(e) => setMateriTerkait(e.target.value)}
+                      placeholder="Contoh: Kosakata wisata lokal, Simple Past Tense, time connectives, analisis vlog perjalanan, poster digital."
+                      className="mt-1.5 w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </label>
+
+                  {/* Per-Meeting Focus & LKPD Selector */}
+                  <div className="rounded-xl border border-indigo-100 bg-slate-50/70 p-3.5 space-y-3">
+                    <div>
+                      <h3 className="text-xs font-bold text-[#0f1f4b] flex items-center gap-1.5">
+                        <CalendarDays className="w-4 h-4 text-indigo-600" />
+                        Rincian &amp; LKPD per Pertemuan ({jumlahPertemuan} Pertemuan · {computedAlokasiWaktu})
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Biarkan kosong/Otomatis bila ingin disusun otomatis. LKPD tersimpan Kelas {kelas}: {classLkpdDocs.length} tersedia.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {meetingPlans.map((plan, idx) => {
+                        const accent = MEETING_ACCENTS[idx % MEETING_ACCENTS.length];
+                        return (
+                          <div
+                            key={plan.pertemuanKe}
+                            className={`rounded-lg border ${accent.border} bg-white p-3 space-y-2`}
                           >
-                            {lbl}
-                          </button>
-                        ))}
-                      </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${accent.badge}`}>
+                                Pertemuan {plan.pertemuanKe}
+                              </span>
+                              <span className="text-[11px] font-mono text-slate-500">{durasiPerPertemuan}</span>
+                            </div>
+
+                            <input
+                              type="text"
+                              value={plan.fokusMateri}
+                              onChange={(e) => updateMeetingPlan(idx, { fokusMateri: e.target.value })}
+                              placeholder={`Fokus materi P${plan.pertemuanKe} (opsional)`}
+                              className="w-full min-h-[36px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                            />
+
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap items-center justify-between gap-1">
+                                <span className="text-[11px] font-semibold text-slate-700">LKPD</span>
+                                <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5">
+                                  {(
+                                    [
+                                      ['auto', 'Otomatis'],
+                                      ['saved', `Arsip (${classLkpdDocs.length})`],
+                                      ['manual', 'Manual'],
+                                    ] as const
+                                  ).map(([mode, lbl]) => (
+                                    <button
+                                      key={mode}
+                                      type="button"
+                                      onClick={() => updateMeetingPlan(idx, { lkpdMode: mode })}
+                                      className={`px-2 py-0.5 text-[10px] font-semibold rounded transition-colors cursor-pointer ${
+                                        plan.lkpdMode === mode
+                                          ? 'bg-white text-[#0f1f4b] shadow-2xs'
+                                          : 'text-slate-600 hover:text-slate-900'
+                                      }`}
+                                    >
+                                      {lbl}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {plan.lkpdMode === 'saved' && (
+                                classLkpdDocs.length === 0 ? (
+                                  <p className="text-[11px] text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded-md px-2.5 py-2">
+                                    Belum ada LKPD Kelas {kelas}.{' '}
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveMainTab('lkpd')}
+                                      className="font-semibold text-[#0f1f4b] underline cursor-pointer"
+                                    >
+                                      Buat LKPD
+                                    </button>
+                                  </p>
+                                ) : (
+                                  <select
+                                    value={plan.lkpdDocId}
+                                    onChange={(e) => updateMeetingPlan(idx, { lkpdDocId: e.target.value })}
+                                    className="w-full min-h-[36px] px-2.5 py-1.5 text-xs border border-teal-200 rounded-md bg-teal-50/40"
+                                  >
+                                    <option value="">-- Pilih LKPD tersimpan --</option>
+                                    {classLkpdDocs.map((ld) => (
+                                      <option key={ld.id} value={ld.id}>
+                                        {ld.title}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )
+                              )}
+
+                              {plan.lkpdMode === 'manual' && (
+                                <input
+                                  type="text"
+                                  value={plan.lkpdManual}
+                                  onChange={(e) => updateMeetingPlan(idx, { lkpdManual: e.target.value })}
+                                  placeholder="Judul LKPD manual"
+                                  className="w-full min-h-[36px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                                />
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 8 Dimensi Profil Lulusan & SSK */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                    <div>
+                      <span className="text-xs font-semibold text-slate-700 block mb-1">
+                        8 Dimensi Profil Lulusan
+                      </span>
+                      <ProfilLulusanDropdown
+                        selected={selectedProfil}
+                        onChange={setSelectedProfil}
+                      />
+                      {selectedProfil.length > 0 && (
+                        <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                          {selectedProfil.join(' · ')}
+                        </p>
+                      )}
                     </div>
 
-                    {plan.lkpdMode === 'saved' && (
-                      classLkpdDocs.length === 0 ? (
-                        <p className="text-[11px] text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded-md px-2.5 py-2">
-                          Belum ada LKPD tersimpan khusus Kelas {kelas}.{' '}
-                          <button
-                            type="button"
-                            onClick={() => setActiveMainTab('lkpd')}
-                            className="font-semibold text-[#0f1f4b] underline cursor-pointer"
-                          >
-                            Buat di tab Materi Ajar &amp; LKPD
-                          </button>{' '}
-                          atau pilih mode <strong>Manual</strong>.
-                        </p>
-                      ) : (
-                        <select
-                          value={plan.lkpdDocId}
-                          onChange={(e) => updateMeetingPlan(idx, { lkpdDocId: e.target.value })}
-                          className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-teal-200 rounded-md bg-teal-50/40 text-slate-900"
-                        >
-                          <option value="">-- Pilih LKPD tersimpan Kelas {kelas} --</option>
-                          {classLkpdDocs.map((ld) => (
-                            <option key={ld.id} value={ld.id}>
-                              {ld.title} ({ld.subtitle})
-                            </option>
-                          ))}
-                        </select>
-                      )
-                    )}
+                    <div className="border border-emerald-200 rounded-lg p-3 bg-emerald-50/40 space-y-2.5">
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={integrasiSsk}
+                          onChange={(e) => setIntegrasiSsk(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 accent-emerald-700 rounded cursor-pointer"
+                        />
+                        <div>
+                          <span className="text-xs font-semibold text-emerald-950 block">
+                            Integrasi SSK (Sekolah Siaga Kependudukan)
+                          </span>
+                          <span className="text-[11px] text-emerald-800/80 block">
+                            Opsional — sisipkan tema kependudukan ke dalam teks &amp; aktivitas siswa.
+                          </span>
+                        </div>
+                      </label>
 
-                    {plan.lkpdMode === 'manual' && (
-                      <input
-                        type="text"
-                        value={plan.lkpdManual}
-                        onChange={(e) => updateMeetingPlan(idx, { lkpdManual: e.target.value })}
-                        placeholder="Contoh: LKPD 1 — Vocabulary Hunt & Story Map"
-                        className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                      />
-                    )}
+                      {integrasiSsk && (
+                        <div className="space-y-2 pt-2 border-t border-emerald-200">
+                          <select
+                            value={temaSsk}
+                            onChange={(e) => setTemaSsk(e.target.value)}
+                            className="w-full min-h-[36px] px-2.5 py-1.5 text-xs border border-emerald-300 rounded-md bg-white"
+                          >
+                            {SSK_TEMA_OPTIONS.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            value={fokusSsk}
+                            onChange={(e) => setFokusSsk(e.target.value)}
+                            placeholder="Fokus khusus SSK (opsional)"
+                            className="w-full min-h-[36px] px-2.5 py-1.5 text-xs border border-emerald-300 rounded-md bg-white"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              )}
+            </div>
 
-        {/* TP Picker */}
-        <TpFieldWithPicker
-          documents={documents}
-          kelas={kelas}
-          semester={semester}
-          selectedTps={selectedTps}
-          onChangeTps={setSelectedTps}
-          label="Tujuan Pembelajaran / ATP Acuan (Opsional)"
-        />
-
-        {/* Model, Pendekatan & Integrasi SSK */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
-          <div className="space-y-3">
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-700">Model Pembelajaran</span>
-              <select
-                value={modelPembelajaran}
-                onChange={(e) => setModelPembelajaran(e.target.value)}
-                className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {MODEL_OPTIONS.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold text-slate-700">Pendekatan Pembelajaran</span>
-              <select
-                value={pendekatanPembelajaran}
-                onChange={(e) => setPendekatanPembelajaran(e.target.value)}
-                className="mt-1.5 w-full min-h-[40px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {PENDEKATAN_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-              <span className="block text-[11px] text-slate-500 mt-1">
-                {pendekatanPembelajaran.toLowerCase().includes('stem')
-                  ? 'Mengintegrasikan Science, Technology, Engineering & Mathematics ke dalam tugas Bahasa Inggris.'
-                  : 'Sesuai kebijakan Kemendikdasmen: Berkesadaran, Bermakna, dan Menggembirakan (Memahami–Mengaplikasi–Merefleksi).'}
-              </span>
-            </label>
-          </div>
-
-          <div className="border border-emerald-200 rounded-lg p-3.5 bg-emerald-50/40 space-y-3">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={integrasiSsk}
-                onChange={(e) => setIntegrasiSsk(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-emerald-700 rounded cursor-pointer"
-              />
-              <div>
-                <span className="text-xs font-semibold text-emerald-950 block">
-                  Integrasikan SSK (Sekolah Siaga Kependudukan)
-                </span>
-                <span className="text-[11px] text-emerald-800/80 block">
-                  Menyisipkan isu kependudukan &amp; ketahanan keluarga ke dalam materi, teks bacaan, dan produk siswa.
-                </span>
+            {/* Clean Action Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowPromptPanel((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                    showPromptPanel
+                      ? 'border-violet-500 bg-violet-600 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-800'
+                  }`}
+                >
+                  <FileCode2 className="w-3.5 h-3.5" />
+                  {showPromptPanel ? 'Tutup Prompt' : 'Lihat Prompt'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleQuickCopyPrompt}
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                    promptCopied
+                      ? 'border-emerald-500 bg-emerald-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-800'
+                  }`}
+                >
+                  {promptCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {promptCopied ? 'Tersalin!' : 'Salin Prompt'}
+                </button>
               </div>
-            </label>
 
-            {integrasiSsk && (
-              <div className="space-y-2.5 pt-2 border-t border-emerald-200">
-                <label className="block">
-                  <span className="text-[11px] font-semibold text-emerald-900">Pilih Tema Integrasi SSK</span>
-                  <select
-                    value={temaSsk}
-                    onChange={(e) => setTemaSsk(e.target.value)}
-                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-emerald-300 rounded-md bg-white"
-                  >
-                    {SSK_TEMA_OPTIONS.map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="text-[11px] font-semibold text-emerald-900">Fokus / Pesan SSK Khusus (Opsional)</span>
-                  <input
-                    type="text"
-                    value={fokusSsk}
-                    onChange={(e) => setFokusSsk(e.target.value)}
-                    placeholder="Contoh: Kampanye hemat air sekolah / rencana karier remaja"
-                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-emerald-300 rounded-md bg-white"
-                  />
-                </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleStartManual}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 bg-white text-[#0f1f4b] hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <PenLine className="w-4 h-4" />
+                  Isi Manual
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-[#0f1f4b] text-white hover:bg-[#19306e] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-300" />}
+                  {loading ? `Menyusun ${jumlahPertemuan} Pertemuan...` : 'Generate Modul Ajar'}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-2 text-sm text-red-800 bg-red-50 border border-red-200 rounded-md px-3.5 py-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
               </div>
             )}
-          </div>
-        </div>
-
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pt-1">
-          <div className="w-full max-w-md">
-            <span className="text-xs font-semibold text-slate-700 block mb-1">
-              8 Dimensi Profil Lulusan (Pilih yang relevan)
-            </span>
-            <ProfilLulusanDropdown
-              selected={selectedProfil}
-              onChange={setSelectedProfil}
-            />
-            {selectedProfil.length > 0 && (
-              <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                {selectedProfil.join(' · ')}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 lg:mt-5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowPromptPanel((v) => !v)}
-              className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                showPromptPanel
-                  ? 'border-violet-500 bg-violet-600 text-white'
-                  : 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100'
-              }`}
-            >
-              <FileCode2 className="w-4 h-4" />
-              {showPromptPanel ? 'Tutup Prompt' : 'Tampilkan Prompt'}
-            </button>
-            <button
-              type="button"
-              onClick={handleQuickCopyPrompt}
-              className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                promptCopied
-                  ? 'border-emerald-500 bg-emerald-600 text-white'
-                  : 'border-violet-300 bg-white text-violet-800 hover:bg-violet-50'
-              }`}
-            >
-              {promptCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {promptCopied ? 'Prompt Tersalin!' : 'Salin Prompt'}
-            </button>
-            <button
-              type="button"
-              onClick={handleStartManual}
-              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border border-slate-300 bg-white text-[#0f1f4b] hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PenLine className="w-4 h-4" />
-              Isi Sendiri (Manual)
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 text-sm font-semibold rounded-lg bg-[#0f1f4b] text-white hover:bg-[#19306e] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-300" />}
-              {loading ? `Menyusun ${jumlahPertemuan} Pertemuan...` : 'Generate Modul Ajar'}
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="flex items-start gap-2 text-sm text-red-800 bg-red-50 border border-red-200 rounded-md px-3.5 py-2.5">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </div>
-        )}
-      </form>
+          </form>
+        );
+      })()}
 
       <InlinePromptPanel
         open={showPromptPanel}
@@ -1291,10 +1391,10 @@ export function ModulAjarView({
 
           <Letterhead profile={profile} />
 
-          {/* Clean, Simple Document Title */}
+          {/* Clean RPM Document Title */}
           <div className="text-center border-b border-slate-300 pb-4 space-y-1 print-avoid-break">
             <div className="font-sans text-[11px] font-bold uppercase tracking-widest text-[#0f1f4b]">
-              Modul Ajar Bahasa Inggris · Fase D
+              Modul Ajar / Rencana Pembelajaran Mendalam · Fase D
             </div>
             {editMode ? (
               <input
@@ -1314,28 +1414,37 @@ export function ModulAjarView({
               </h2>
             )}
             <p className="font-sans text-xs text-slate-600">
-              Kelas {data.kelas} · Semester {data.semester} · {renderedMeetings.length} Pertemuan ({data.alokasiWaktu}) ·{' '}
-              <strong className="text-slate-800">{normalizeApproachLabel(data.pendekatanPembelajaran)}</strong>
+              Bahasa Inggris · Kelas {data.kelas} / Semester {data.semester} · TA {profile.tahunAjaran || '-'} ·{' '}
+              {renderedMeetings.length} Pertemuan ({data.alokasiWaktu})
             </p>
           </div>
 
+          {(() => {
+            const rpm = getRpmDefaults(data);
+            return (
           <div className="space-y-6 text-[12.5px] leading-relaxed">
-            {/* A. Identitas Modul */}
+            {/* I. IDENTIFIKASI */}
             <section className="space-y-2 print-avoid-break">
-              <h3 className="font-sans text-sm font-bold text-[#0f1f4b] border-b border-slate-300 pb-1">
-                A. Identitas Modul
+              <h3 className="font-sans text-sm font-bold text-[#0f1f4b] border-b border-slate-300 pb-1 uppercase tracking-wide">
+                I. Identifikasi
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse border border-slate-400 text-xs font-sans">
                   <tbody>
                     <tr>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left w-[20%] text-slate-700">Nama Guru</th>
-                      <td className="border border-slate-400 px-3 py-1.5 w-[30%] text-slate-900">{profile.namaGuru || '-'}</td>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left w-[20%] text-slate-700">Sekolah</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">{profile.namaSekolah || '-'}</td>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left w-[22%] text-slate-700">Satuan Pendidikan</th>
+                      <td className="border border-slate-400 px-3 py-1.5 w-[28%] text-slate-900">{profile.namaSekolah || '-'}</td>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left w-[22%] text-slate-700">Mata Pelajaran</th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">Bahasa Inggris</td>
                     </tr>
                     <tr>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Kelas / Semester</th>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Nama Guru</th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">{profile.namaGuru || '-'}</td>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Tahun Ajaran</th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">{profile.tahunAjaran || '-'}</td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Kelas / Fase / Semester</th>
                       <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
                         {editMode ? (
                           <div className="flex gap-1.5">
@@ -1355,13 +1464,28 @@ export function ModulAjarView({
                             </select>
                           </div>
                         ) : (
-                          <>Kelas {data.kelas} / {data.semester} (Fase D)</>
+                          <>Kelas {data.kelas} / Fase D / {data.semester}</>
                         )}
                       </td>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Genre / Topik</th>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Alokasi Waktu</th>
                       <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
                         {editMode ? (
-                          <div className="flex flex-col gap-1">
+                          <input
+                            type="text"
+                            value={data.alokasiWaktu}
+                            onChange={(e) => setData({ ...data, alokasiWaktu: e.target.value })}
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <>{renderedMeetings.length} Pertemuan ({data.alokasiWaktu})</>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Topik / Genre</th>
+                      <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900">
+                        {editMode ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                             <input
                               type="text"
                               value={data.genre}
@@ -1383,67 +1507,68 @@ export function ModulAjarView({
                       </td>
                     </tr>
                     <tr>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Pendekatan</th>
-                      <td className="border border-slate-400 px-3 py-1.5 font-semibold text-[#0f1f4b]">
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Peserta Didik</th>
+                      <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif space-y-1">
                         {editMode ? (
-                          <select
-                            value={normalizeApproachLabel(data.pendekatanPembelajaran)}
-                            onChange={(e) => setData({ ...data, pendekatanPembelajaran: e.target.value })}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white font-normal text-slate-900"
+                          <div className="space-y-1.5 font-sans">
+                            <input
+                              type="text"
+                              value={data.targetPesertaDidik}
+                              onChange={(e) => setData({ ...data, targetPesertaDidik: e.target.value })}
+                              placeholder="Target peserta didik"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                            <textarea
+                              rows={2}
+                              value={data.kompetensiAwal}
+                              onChange={(e) => setData({ ...data, kompetensiAwal: e.target.value })}
+                              placeholder="Kesiapan / kompetensi awal"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                          </div>
+                        ) : (
+                          <>
+                            <div><strong className="font-sans">Target:</strong> {data.targetPesertaDidik}</div>
+                            <div>
+                              <strong className="font-sans">Kesiapan Awal:</strong>{' '}
+                              <span
+                                contentEditable
+                                suppressContentEditableWarning
+                                onBlur={(e) => setData({ ...data, kompetensiAwal: e.currentTarget.textContent || '' })}
+                                className="doc-editable"
+                              >
+                                {data.kompetensiAwal}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Materi Pelajaran</th>
+                      <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.materiTerkait || ''}
+                            onChange={(e) => setData({ ...data, materiTerkait: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, materiTerkait: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
                           >
-                            {PENDEKATAN_OPTIONS.map((opt) => (
-                              <option key={opt} value={opt}>{opt}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          normalizeApproachLabel(data.pendekatanPembelajaran)
-                        )}
-                      </td>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Model</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
-                        {editMode ? (
-                          <input
-                            type="text"
-                            value={data.modelPembelajaran}
-                            onChange={(e) => setData({ ...data, modelPembelajaran: e.target.value })}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-                          />
-                        ) : (
-                          data.modelPembelajaran
+                            {data.materiTerkait || `${data.genre} — ${data.topik} beserta kosakata kunci, struktur bahasa, dan contoh teks sesuai konteks siswa.`}
+                          </div>
                         )}
                       </td>
                     </tr>
                     <tr>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Alokasi Waktu</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
-                        {editMode ? (
-                          <input
-                            type="text"
-                            value={data.alokasiWaktu}
-                            onChange={(e) => setData({ ...data, alokasiWaktu: e.target.value })}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-                          />
-                        ) : (
-                          <>{renderedMeetings.length} Pertemuan ({data.alokasiWaktu})</>
-                        )}
-                      </td>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Target Siswa</th>
-                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900">
-                        {editMode ? (
-                          <input
-                            type="text"
-                            value={data.targetPesertaDidik}
-                            onChange={(e) => setData({ ...data, targetPesertaDidik: e.target.value })}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-                          />
-                        ) : (
-                          data.targetPesertaDidik
-                        )}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Profil Lulusan</th>
-                      <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900">
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Dimensi Profil Lulusan</th>
+                      <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-semibold">
                         {editMode ? (
                           <input
                             type="text"
@@ -1458,338 +1583,457 @@ export function ModulAjarView({
                               })
                             }
                             placeholder="Pisahkan dengan koma"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            className="w-full px-2 py-1 text-xs font-normal border border-slate-300 rounded bg-white"
                           />
                         ) : (
                           data.profilPelajar.join(', ')
                         )}
                       </td>
                     </tr>
-                    <tr>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Kompetensi Awal</th>
-                      <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif">
-                        {editMode ? (
-                          <textarea
-                            rows={2}
-                            value={data.kompetensiAwal}
-                            onChange={(e) => setData({ ...data, kompetensiAwal: e.target.value })}
-                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
-                          />
-                        ) : (
-                          <div
-                            contentEditable
-                            suppressContentEditableWarning
-                            onBlur={(e) => setData({ ...data, kompetensiAwal: e.currentTarget.textContent || '' })}
-                            className="doc-editable"
-                          >
-                            {data.kompetensiAwal}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                    <tr>
-                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Sarana &amp; Media</th>
-                      <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif">
-                        {editMode ? (
-                          <textarea
-                            rows={2}
-                            value={data.saranaPrasarana}
-                            onChange={(e) => setData({ ...data, saranaPrasarana: e.target.value })}
-                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
-                          />
-                        ) : (
-                          <div
-                            contentEditable
-                            suppressContentEditableWarning
-                            onBlur={(e) => setData({ ...data, saranaPrasarana: e.currentTarget.textContent || '' })}
-                            className="doc-editable"
-                          >
-                            {data.saranaPrasarana}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                    {data.integrasiSsk && (
-                      <tr>
-                        <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left text-slate-700">Integrasi SSK</th>
-                        <td colSpan={3} className="border border-slate-400 px-3 py-1.5 text-slate-900 font-serif">
-                          {editMode ? (
-                            <div className="space-y-1 font-sans">
-                              <input
-                                type="text"
-                                value={data.temaSsk || ''}
-                                onChange={(e) => setData({ ...data, temaSsk: e.target.value })}
-                                placeholder="Tema SSK"
-                                className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-                              />
-                              <input
-                                type="text"
-                                value={data.catatanSsk || ''}
-                                onChange={(e) => setData({ ...data, catatanSsk: e.target.value })}
-                                placeholder="Catatan integrasi SSK"
-                                className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-                              />
-                            </div>
-                          ) : (
-                            <>
-                              <strong>{data.temaSsk || 'Sekolah Siaga Kependudukan'}</strong>
-                              {data.catatanSsk ? ` — ${data.catatanSsk}` : ''}
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
               </div>
             </section>
 
-            {/* B. Tujuan & Ringkasan Materi */}
+            {/* II. DESAIN PEMBELAJARAN */}
             <section className="space-y-3 print-avoid-break">
-              <h3 className="font-sans text-sm font-bold text-[#0f1f4b] border-b border-slate-300 pb-1">
-                B. Tujuan &amp; Ringkasan Materi
+              <h3 className="font-sans text-sm font-bold text-[#0f1f4b] border-b border-slate-300 pb-1 uppercase tracking-wide">
+                II. Desain Pembelajaran
               </h3>
 
-              <div className="space-y-3 pl-0.5">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="font-sans text-xs font-bold text-slate-900">1. Tujuan Pembelajaran</div>
-                    {editMode && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setData({ ...data, tujuanPembelajaran: [...data.tujuanPembelajaran, ''] })
-                        }
-                        className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" /> Tambah TP
-                      </button>
-                    )}
-                  </div>
-                  {editMode ? (
-                    <div className="no-print space-y-1.5">
-                      {data.tujuanPembelajaran.map((t, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <span className="text-xs font-mono text-slate-500 w-5">{i + 1}.</span>
-                          <input
-                            type="text"
-                            value={t}
-                            onChange={(e) => {
-                              const next = [...data.tujuanPembelajaran];
-                              next[i] = e.target.value;
-                              setData({ ...data, tujuanPembelajaran: next });
-                            }}
-                            className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <tbody>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left w-[26%] font-sans text-slate-700 align-top">
+                        Capaian Pembelajaran (Fase D)
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.capaianPembelajaran ?? rpm.capaianPembelajaran}
+                            onChange={(e) => setData({ ...data, capaianPembelajaran: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
                           />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData({
-                                ...data,
-                                tujuanPembelajaran: data.tujuanPembelajaran.filter((_, idx) => idx !== i),
-                              })
-                            }
-                            aria-label="Hapus TP"
-                            className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, capaianPembelajaran: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <ol className="list-decimal pl-5 space-y-1 text-slate-800">
-                      {data.tujuanPembelajaran.filter(Boolean).map((t, i) => (
-                        <li key={i}>{t}</li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
-
-                <div>
-                  <div className="font-sans text-xs font-bold text-slate-900 mb-1">2. Pemahaman Bermakna</div>
-                  {editMode ? (
-                    <textarea
-                      rows={2}
-                      value={data.pemahamanBermakna}
-                      onChange={(e) => setData({ ...data, pemahamanBermakna: e.target.value })}
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
-                    />
-                  ) : (
-                    <p
-                      contentEditable
-                      suppressContentEditableWarning
-                      onBlur={(e) => setData({ ...data, pemahamanBermakna: e.currentTarget.textContent || '' })}
-                      className="doc-editable text-slate-800"
-                    >
-                      {data.pemahamanBermakna}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="font-sans text-xs font-bold text-slate-900">3. Pertanyaan Pemantik</div>
-                    {editMode && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setData({ ...data, pertanyaanPemantik: [...data.pertanyaanPemantik, ''] })
-                        }
-                        className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" /> Tambah Pertanyaan
-                      </button>
-                    )}
-                  </div>
-                  {editMode ? (
-                    <div className="no-print space-y-1.5">
-                      {data.pertanyaanPemantik.map((q, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={q}
-                            onChange={(e) => {
-                              const next = [...data.pertanyaanPemantik];
-                              next[i] = e.target.value;
-                              setData({ ...data, pertanyaanPemantik: next });
-                            }}
-                            className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                            {rpm.capaianPembelajaran}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        Lintas Disiplin Ilmu{data.integrasiSsk ? ' & SSK' : ''}
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top space-y-1.5">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.lintasDisiplin ?? rpm.lintasDisiplin}
+                            onChange={(e) => setData({ ...data, lintasDisiplin: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
                           />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setData({
-                                ...data,
-                                pertanyaanPemantik: data.pertanyaanPemantik.filter((_, idx) => idx !== i),
-                              })
-                            }
-                            aria-label="Hapus pertanyaan"
-                            className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, lintasDisiplin: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            {rpm.lintasDisiplin}
+                          </div>
+                        )}
+                        {data.integrasiSsk && (
+                          <div className="pt-1 border-t border-slate-200 text-[11.5px]">
+                            <strong className="font-sans text-emerald-900">Integrasi SSK:</strong>{' '}
+                            {editMode ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1 font-sans">
+                                <input
+                                  type="text"
+                                  value={data.temaSsk || ''}
+                                  onChange={(e) => setData({ ...data, temaSsk: e.target.value })}
+                                  placeholder="Tema SSK"
+                                  className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                />
+                                <input
+                                  type="text"
+                                  value={data.catatanSsk || ''}
+                                  onChange={(e) => setData({ ...data, catatanSsk: e.target.value })}
+                                  placeholder="Catatan integrasi SSK"
+                                  className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                />
+                              </div>
+                            ) : (
+                              <>
+                                <strong>{data.temaSsk || 'Sekolah Siaga Kependudukan'}</strong>
+                                {data.catatanSsk ? ` — ${data.catatanSsk}` : ''}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Tujuan Pembelajaran</span>
+                          {editMode && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setData({ ...data, tujuanPembelajaran: [...data.tujuanPembelajaran, ''] })
+                              }
+                              className="no-print inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" /> TP
+                            </button>
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <ul className="list-disc pl-5 space-y-0.5 text-slate-800 italic">
-                      {data.pertanyaanPemantik.filter(Boolean).map((q, i) => (
-                        <li key={i}>&ldquo;{q}&rdquo;</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div>
-                  <div className="font-sans text-xs font-bold text-slate-900 mb-1">4. Cakupan Materi Terkait</div>
-                  {editMode ? (
-                    <textarea
-                      rows={3}
-                      value={data.materiTerkait || ''}
-                      onChange={(e) => setData({ ...data, materiTerkait: e.target.value })}
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
-                    />
-                  ) : (
-                    <p
-                      contentEditable
-                      suppressContentEditableWarning
-                      onBlur={(e) => setData({ ...data, materiTerkait: e.currentTarget.textContent || '' })}
-                      className="doc-editable text-slate-800"
-                    >
-                      {data.materiTerkait || `${data.genre} — ${data.topik} beserta kosakata kunci, struktur bahasa, dan contoh teks sesuai konteks siswa.`}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="font-sans text-xs font-bold text-slate-900">5. LKPD yang Digunakan</div>
-                    {editMode && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setData({
-                            ...data,
-                            lkpdReferensi: [
-                              ...(data.lkpdReferensi || []),
-                              { sourceType: 'manual', judul: '', catatan: '' },
-                            ],
-                          })
-                        }
-                        className="no-print inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" /> Tambah LKPD
-                      </button>
-                    )}
-                  </div>
-                  {editMode ? (
-                    <div className="no-print space-y-1.5">
-                      {(data.lkpdReferensi || []).length === 0 ? (
-                        <p className="text-[11px] text-slate-500 italic">Belum ada referensi LKPD. Klik &ldquo;Tambah LKPD&rdquo; bila diperlukan.</p>
-                      ) : (
-                        (data.lkpdReferensi || []).map((l, idx) => (
-                          <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top">
+                        {editMode ? (
+                          <div className="no-print space-y-1.5 font-sans">
+                            {data.tujuanPembelajaran.map((t, i) => (
+                              <div key={i} className="flex items-center gap-2">
+                                <span className="text-xs font-mono text-slate-500 w-5">{i + 1}.</span>
+                                <input
+                                  type="text"
+                                  value={t}
+                                  onChange={(e) => {
+                                    const next = [...data.tujuanPembelajaran];
+                                    next[i] = e.target.value;
+                                    setData({ ...data, tujuanPembelajaran: next });
+                                  }}
+                                  className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setData({
+                                      ...data,
+                                      tujuanPembelajaran: data.tujuanPembelajaran.filter((_, idx) => idx !== i),
+                                    })
+                                  }
+                                  aria-label="Hapus TP"
+                                  className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <ol className="list-decimal pl-5 space-y-0.5">
+                            {data.tujuanPembelajaran.filter(Boolean).map((t, i) => (
+                              <li key={i}>{t}</li>
+                            ))}
+                          </ol>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        Pemahaman Bermakna
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.pemahamanBermakna}
+                            onChange={(e) => setData({ ...data, pemahamanBermakna: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, pemahamanBermakna: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
+                          >
+                            {data.pemahamanBermakna}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Pertanyaan Pemantik</span>
+                          {editMode && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setData({ ...data, pertanyaanPemantik: [...data.pertanyaanPemantik, ''] })
+                              }
+                              className="no-print inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" /> Tanya
+                            </button>
+                          )}
+                        </div>
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top">
+                        {editMode ? (
+                          <div className="no-print space-y-1.5 font-sans">
+                            {data.pertanyaanPemantik.map((q, i) => (
+                              <div key={i} className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={q}
+                                  onChange={(e) => {
+                                    const next = [...data.pertanyaanPemantik];
+                                    next[i] = e.target.value;
+                                    setData({ ...data, pertanyaanPemantik: next });
+                                  }}
+                                  className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setData({
+                                      ...data,
+                                      pertanyaanPemantik: data.pertanyaanPemantik.filter((_, idx) => idx !== i),
+                                    })
+                                  }
+                                  aria-label="Hapus pertanyaan"
+                                  className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <ul className="list-disc pl-5 space-y-0.5 italic">
+                            {data.pertanyaanPemantik.filter(Boolean).map((q, i) => (
+                              <li key={i}>&ldquo;{q}&rdquo;</li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        Praktik Pedagogis
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top font-sans">
+                        {editMode ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            <select
+                              value={normalizeApproachLabel(data.pendekatanPembelajaran)}
+                              onChange={(e) => setData({ ...data, pendekatanPembelajaran: e.target.value })}
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              {PENDEKATAN_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
                             <input
                               type="text"
-                              value={l.judul}
-                              onChange={(e) => {
-                                const next = [...(data.lkpdReferensi || [])];
-                                next[idx] = { ...next[idx], judul: e.target.value };
-                                setData({ ...data, lkpdReferensi: next });
-                              }}
-                              placeholder="Judul LKPD"
-                              className="sm:col-span-6 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                              value={data.modelPembelajaran}
+                              onChange={(e) => setData({ ...data, modelPembelajaran: e.target.value })}
+                              placeholder="Model pembelajaran"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                          </div>
+                        ) : (
+                          <>
+                            <strong>Pendekatan:</strong> {normalizeApproachLabel(data.pendekatanPembelajaran)} ·{' '}
+                            <strong>Model:</strong> {data.modelPembelajaran}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        Kemitraan Pembelajaran
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top">
+                        {editMode ? (
+                          <input
+                            type="text"
+                            value={data.kemitraanPembelajaran ?? rpm.kemitraanPembelajaran}
+                            onChange={(e) => setData({ ...data, kemitraanPembelajaran: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, kemitraanPembelajaran: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
+                          >
+                            {rpm.kemitraanPembelajaran}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        Lingkungan Pembelajaran
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top">
+                        {editMode ? (
+                          <input
+                            type="text"
+                            value={data.lingkunganPembelajaran ?? rpm.lingkunganPembelajaran}
+                            onChange={(e) => setData({ ...data, lingkunganPembelajaran: e.target.value })}
+                            className="w-full px-2 py-1 text-xs font-sans border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <div
+                            contentEditable
+                            suppressContentEditableWarning
+                            onBlur={(e) => setData({ ...data, lingkunganPembelajaran: e.currentTarget.textContent || '' })}
+                            className="doc-editable"
+                          >
+                            {rpm.lingkunganPembelajaran}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        Pemanfaatan Digital &amp; Sarana
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top space-y-1">
+                        {editMode ? (
+                          <div className="space-y-1.5 font-sans">
+                            <input
+                              type="text"
+                              value={data.pemanfaatanDigital ?? rpm.pemanfaatanDigital}
+                              onChange={(e) => setData({ ...data, pemanfaatanDigital: e.target.value })}
+                              placeholder="Pemanfaatan digital"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                             />
                             <input
                               type="text"
-                              value={l.catatan || ''}
-                              onChange={(e) => {
-                                const next = [...(data.lkpdReferensi || [])];
-                                next[idx] = { ...next[idx], catatan: e.target.value };
-                                setData({ ...data, lkpdReferensi: next });
-                              }}
-                              placeholder="Catatan / Pertemuan"
-                              className="sm:col-span-5 px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                              value={data.saranaPrasarana}
+                              onChange={(e) => setData({ ...data, saranaPrasarana: e.target.value })}
+                              placeholder="Sarana & prasarana"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                             />
+                          </div>
+                        ) : (
+                          <>
+                            <div
+                              contentEditable
+                              suppressContentEditableWarning
+                              onBlur={(e) => setData({ ...data, pemanfaatanDigital: e.currentTarget.textContent || '' })}
+                              className="doc-editable"
+                            >
+                              {rpm.pemanfaatanDigital}
+                            </div>
+                            {data.saranaPrasarana && data.saranaPrasarana !== rpm.pemanfaatanDigital && (
+                              <div className="text-[11.5px] text-slate-700">
+                                <strong className="font-sans">Sarana:</strong> {data.saranaPrasarana}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th className="border border-slate-400 bg-slate-100 px-3 py-1.5 text-left font-sans text-slate-700 align-top">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>LKPD yang Digunakan</span>
+                          {editMode && (
                             <button
                               type="button"
                               onClick={() =>
                                 setData({
                                   ...data,
-                                  lkpdReferensi: (data.lkpdReferensi || []).filter((_, i) => i !== idx),
+                                  lkpdReferensi: [
+                                    ...(data.lkpdReferensi || []),
+                                    { sourceType: 'manual', judul: '', catatan: '' },
+                                  ],
                                 })
                               }
-                              aria-label="Hapus LKPD"
-                              className="sm:col-span-1 p-1.5 text-slate-400 hover:text-red-600 cursor-pointer flex justify-center"
+                              className="no-print inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-indigo-700 hover:underline cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Plus className="w-3 h-3" /> LKPD
                             </button>
+                          )}
+                        </div>
+                      </th>
+                      <td className="border border-slate-400 px-3 py-1.5 text-slate-900 align-top">
+                        {editMode ? (
+                          <div className="no-print space-y-1.5 font-sans">
+                            {(data.lkpdReferensi || []).length === 0 ? (
+                              <p className="text-[11px] text-slate-500 italic">Sesuai keterangan pada tiap pertemuan.</p>
+                            ) : (
+                              (data.lkpdReferensi || []).map((l, idx) => (
+                                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center">
+                                  <input
+                                    type="text"
+                                    value={l.judul}
+                                    onChange={(e) => {
+                                      const next = [...(data.lkpdReferensi || [])];
+                                      next[idx] = { ...next[idx], judul: e.target.value };
+                                      setData({ ...data, lkpdReferensi: next });
+                                    }}
+                                    placeholder="Judul LKPD"
+                                    className="sm:col-span-6 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={l.catatan || ''}
+                                    onChange={(e) => {
+                                      const next = [...(data.lkpdReferensi || [])];
+                                      next[idx] = { ...next[idx], catatan: e.target.value };
+                                      setData({ ...data, lkpdReferensi: next });
+                                    }}
+                                    placeholder="Catatan"
+                                    className="sm:col-span-5 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setData({
+                                        ...data,
+                                        lkpdReferensi: (data.lkpdReferensi || []).filter((_, i) => i !== idx),
+                                      })
+                                    }
+                                    aria-label="Hapus LKPD"
+                                    className="sm:col-span-1 p-1 text-slate-400 hover:text-red-600 cursor-pointer flex justify-center"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ))
+                            )}
                           </div>
-                        ))
-                      )}
-                    </div>
-                  ) : data.lkpdReferensi && data.lkpdReferensi.length > 0 ? (
-                    <ul className="list-disc pl-5 space-y-0.5 text-slate-800">
-                      {data.lkpdReferensi.map((l, idx) => (
-                        <li key={`${l.judul}_${idx}`}>
-                          <strong>{l.judul}</strong>
-                          {l.catatan ? <span className="text-slate-600"> — {l.catatan}</span> : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-slate-600 text-xs">Sesuai daftar LKPD pada masing-masing pertemuan di bawah.</p>
-                  )}
-                </div>
+                        ) : data.lkpdReferensi && data.lkpdReferensi.length > 0 ? (
+                          <ul className="list-disc pl-5 space-y-0.5">
+                            {data.lkpdReferensi.map((l, idx) => (
+                              <li key={`${l.judul}_${idx}`}>
+                                <strong>{l.judul}</strong>
+                                {l.catatan ? <span className="text-slate-600"> — {l.catatan}</span> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="text-slate-600">Sesuai daftar LKPD pada masing-masing pertemuan.</span>
+                        )}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </section>
 
-            {/* C. Langkah Pembelajaran per Pertemuan */}
+            {/* III. PENGALAMAN BELAJAR */}
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-1">
-                <h3 className="font-sans text-sm font-bold text-[#0f1f4b]">
-                  C. Langkah Pembelajaran per Pertemuan
+                <h3 className="font-sans text-sm font-bold text-[#0f1f4b] uppercase tracking-wide">
+                  III. Pengalaman Belajar
                 </h3>
                 <div className="no-print flex flex-wrap items-center gap-2 font-sans">
                   {editMode && (
@@ -2261,18 +2505,19 @@ export function ModulAjarView({
               </div>
             </section>
 
-            {/* D. Asesmen & Tindak Lanjut */}
+            {/* IV. ASESMEN PEMBELAJARAN */}
             <section className="space-y-3 print-avoid-break">
-              <h3 className="font-sans text-sm font-bold text-[#0f1f4b] border-b border-slate-300 pb-1">
-                D. Asesmen &amp; Tindak Lanjut ({data.rubrikSkill})
+              <h3 className="font-sans text-sm font-bold text-[#0f1f4b] border-b border-slate-300 pb-1 uppercase tracking-wide">
+                IV. Asesmen Pembelajaran
               </h3>
 
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse border border-slate-400 text-xs">
                   <thead>
                     <tr className="bg-slate-100 font-sans text-slate-800">
-                      <th className="border border-slate-400 px-3 py-1.5 text-left w-1/2">Asesmen Formatif</th>
-                      <th className="border border-slate-400 px-3 py-1.5 text-left w-1/2">Asesmen Sumatif</th>
+                      <th className="border border-slate-400 px-3 py-1.5 text-left w-1/3">Asesmen Awal (Diagnostik)</th>
+                      <th className="border border-slate-400 px-3 py-1.5 text-left w-1/3">Asesmen Proses (Formatif)</th>
+                      <th className="border border-slate-400 px-3 py-1.5 text-left w-1/3">Asesmen Akhir (Sumatif)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2281,12 +2526,30 @@ export function ModulAjarView({
                         {editMode ? (
                           <textarea
                             rows={2}
-                            value={data.asesmenFormatif}
-                            onChange={(e) => setData({ ...data, asesmenFormatif: e.target.value })}
+                            value={data.asesmenAwal ?? rpm.asesmenAwal}
+                            onChange={(e) => setData({ ...data, asesmenAwal: e.target.value })}
                             className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                           />
                         ) : (
-                          data.asesmenFormatif
+                          rpm.asesmenAwal
+                        )}
+                      </td>
+                      <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">
+                        {editMode ? (
+                          <textarea
+                            rows={2}
+                            value={data.asesmenProses ?? rpm.asesmenProses}
+                            onChange={(e) =>
+                              setData({
+                                ...data,
+                                asesmenProses: e.target.value,
+                                asesmenFormatif: e.target.value,
+                              })
+                            }
+                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          rpm.asesmenProses
                         )}
                       </td>
                       <td className="border border-slate-400 px-3 py-2 align-top text-slate-800">
@@ -2457,6 +2720,15 @@ export function ModulAjarView({
               </div>
             </section>
           </div>
+            );
+          })()}
+
+          {(!profile.namaKepsek || !profile.namaGuru) && (
+            <div className="no-print text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              Nama Kepala Sekolah / Guru &amp; NIP pada blok tanda tangan di bawah diambil otomatis dari menu{' '}
+              <strong>Profil &amp; Kop Surat</strong>. Lengkapi di sana agar langsung terisi saat cetak maupun unduh Word.
+            </div>
+          )}
 
           <SignatureBlock profile={profile} />
         </div>
