@@ -24,6 +24,8 @@ import type {
 } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
 import { DocActionBar } from './DocActionBar';
+import { InlinePromptPanel } from './InlinePromptPanel';
+import { buildPerangkatPrompt } from '../utils/promptBuilder';
 import { copyPlainText, exportHtmlToWord, exportRowsToCsv, printElementDocument } from '../utils/exporters';
 import { ProfilLulusanDropdown, parseProfilString } from './ProfilLulusanDropdown';
 
@@ -215,7 +217,35 @@ export function PerangkatGeneratorView({
   const [activeTab, setActiveTab] = useState<SectionTab>('semua');
   const [promesSemesterView, setPromesSemesterView] = useState<'Semua' | 'Ganjil' | 'Genap'>('Semua');
   const [savedMsg, setSavedMsg] = useState('');
+  const [showPromptPanel, setShowPromptPanel] = useState(false);
+  const [customPrompt, setCustomPrompt] = useState<string | null>(null);
   const docSheetRef = useRef<HTMLDivElement>(null);
+
+  const promptFocusLabel =
+    activeTab === 'semua'
+      ? 'CP, ATP, Prota, Promes, Rincian Pekan Efektif & KKTP'
+      : activeTab === 'pekan'
+        ? 'Rincian Pekan Efektif'
+        : SECTION_FULL_LABELS[activeTab];
+
+  const generatedPerangkatPrompt = useMemo(
+    () =>
+      buildPerangkatPrompt({
+        profile,
+        kelas,
+        tahunAjaran: profile.tahunAjaran,
+        jpPerPekan,
+        fokusBagian: promptFocusLabel,
+        catatanTambahan: [
+          fokusTopik.trim() ? `Fokus topik/tema: ${fokusTopik.trim()}` : '',
+          catatanSekolah.trim() ? `Catatan sekolah/konteks: ${catatanSekolah.trim()}` : '',
+          selectedProfil.length > 0 ? `Dimensi Profil Lulusan pilihan: ${selectedProfil.join(', ')}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      }),
+    [profile, kelas, jpPerPekan, promptFocusLabel, fokusTopik, catatanSekolah, selectedProfil],
+  );
 
   useEffect(() => {
     if (initialDoc && initialDoc.category === 'perangkat') {
@@ -1261,6 +1291,14 @@ export function PerangkatGeneratorView({
             <Plus className="w-4 h-4" />
             Mulai Isi Manual
           </button>
+          <button
+            type="button"
+            onClick={() => setShowPromptPanel(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-md border border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Wand2 className="w-4 h-4" />
+            Prompt {SECTION_LABELS[section]}
+          </button>
         </div>
       </div>
     );
@@ -1393,6 +1431,14 @@ export function PerangkatGeneratorView({
                 : `Target alokasi dari kalender: Ganjil ${calendarStats.jpGanjil} JP · Genap ${calendarStats.jpGenap} JP.`}
             </span>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPromptPanel((v) => !v)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md border border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                {showPromptPanel ? 'Tutup Prompt' : `Prompt ${SECTION_LABELS[activeTab]}`}
+              </button>
               {hasSectionData(activeTab) && (
                 <button
                   type="button"
@@ -1639,6 +1685,14 @@ export function PerangkatGeneratorView({
               </button>
             )}
             <button
+              type="button"
+              onClick={() => setShowPromptPanel((v) => !v)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-md border border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Wand2 className="w-4 h-4" />
+              {showPromptPanel ? 'Tutup Prompt' : 'Prompt Gemini'}
+            </button>
+            <button
               type="submit"
               disabled={loading}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md bg-[#0f1f4b] text-white hover:bg-[#19306e] disabled:opacity-60 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
@@ -1657,6 +1711,36 @@ export function PerangkatGeneratorView({
         )}
       </form>
       )}
+
+      <InlinePromptPanel
+        open={showPromptPanel}
+        title={`Prompt Gemini — ${activeTab === 'semua' ? 'Perangkat Ajar Lengkap (CP, ATP, Prota, Promes, KKTP)' : promptFocusLabel}`}
+        generatedPrompt={generatedPerangkatPrompt}
+        customPrompt={customPrompt}
+        onCustomPromptChange={setCustomPrompt}
+        onClose={() => setShowPromptPanel(false)}
+        profile={profile}
+        downloadName={`Prompt_Perangkat_${activeTab}_Kls_${kelas}`}
+        onSaveToArchive={(editedPrompt) => {
+          onSaveDocument({
+            id: `prompt_${Date.now()}`,
+            category: 'prompt',
+            title: `Prompt ${activeTab === 'semua' ? 'Perangkat Tahunan' : activeTab.toUpperCase()} — Kelas ${kelas}`,
+            subtitle: `${promptFocusLabel} · Kelas ${kelas}`,
+            kelas,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            data: {
+              jenis: 'perangkat',
+              judul: `Prompt ${activeTab === 'semua' ? 'Perangkat Tahunan' : activeTab.toUpperCase()} — Kelas ${kelas}`,
+              kelas,
+              semester: 'Ganjil & Genap',
+              topik: promptFocusLabel,
+              promptText: editedPrompt,
+            },
+          });
+        }}
+      />
 
       {/* Output Document */}
       {shouldRenderDocumentSheet && data && (

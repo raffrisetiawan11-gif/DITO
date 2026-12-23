@@ -25,6 +25,27 @@ function buildSignatureInstruction(profile?: SchoolProfile): string[] {
   ];
 }
 
+function buildExportReadyInstruction(
+  docLabel: string,
+  kelas: string,
+  orientation: 'portrait' | 'landscape' = 'portrait',
+): string[] {
+  const safeName = docLabel
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 50);
+  const fileBase = `${safeName}_Kelas_${kelas}`;
+  const orientLabel = orientation === 'landscape' ? 'A4 Landscape' : 'A4 Portrait';
+  return [
+    '',
+    'Instruksi Tata Letak & Unduhan File Word / PDF Siap Pakai (WAJIB):',
+    `- Tata hasil dokumen dengan rapi dan siap cetak (${orientLabel}, margin standar 2 cm, font formal Times New Roman / Calibri 11 pt, spasi rapi 1.15, heading bernomor tegas, tabel berbingkai lengkap dengan header tebal, hindari baris/tabel terpotong, serta blok tanda tangan dua kolom tetap utuh di halaman terakhir).`,
+    `- Buat agar hasil generate ini **langsung dapat diunduh sebagai file jadi Word (.docx) dan PDF (.pdf)** dengan nama file "${fileBase}.docx" dan "${fileBase}.pdf".`,
+    '- Jika platform/fitur AI mendukung pembuatan atau ekspor file secara langsung (misalnya pembuatan dokumen .docx/.pdf, Canvas, atau Export ke Google Docs), segera siapkan dan tampilkan tautan/opsi unduhan file Word (.docx) dan PDF (.pdf) yang sudah tertata rapi tersebut.',
+    '- Tampilkan isi dokumen secara utuh, bersih, dan terstruktur tanpa kalimat basa-basi pembuka/penutup di dalam isi dokumen, agar bila disalin atau diekspor ke Microsoft Word / Google Docs / PDF hasilnya langsung siap dipakai dan dicetak.',
+  ];
+}
+
 export interface ModulPromptInput {
   profile?: SchoolProfile;
   kelas: string;
@@ -166,8 +187,7 @@ export function buildModulPrompt(input: ModulPromptInput): string {
     'V. PENGESAHAN (Tanda tangan dua kolom: kiri "Mengetahui, Kepala Sekolah" + NIP; kanan "Kota, Tanggal / Guru Mata Pelajaran Bahasa Inggris" + NIP/NUPTK)',
     ...buildSignatureInstruction(input.profile),
     ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
-    '',
-    'Sajikan dengan bahasa yang jelas, rapi menggunakan heading & tabel markdown agar mudah saya salin dan edit di Word/Google Docs.',
+    ...buildExportReadyInstruction(`Modul_Ajar_${input.genre || 'Bahasa_Inggris'}`, input.kelas, 'portrait'),
   ].join('\n');
 }
 
@@ -203,6 +223,7 @@ export function buildSoalPrompt(input: SoalPromptInput): string {
     ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
     '',
     'Pastikan setiap butir soal tidak ambigu, bebas bias, dan rapi dalam format tabel/daftar agar mudah diedit.',
+    ...buildExportReadyInstruction(`Soal_${input.jenisAsesmen || 'Asesmen'}`, input.kelas, 'portrait'),
   ].join('\n');
 }
 
@@ -235,6 +256,7 @@ export function buildLkpdPrompt(input: LkpdPromptInput): string {
     '7. Kunci Jawaban & Panduan Guru di bagian akhir',
     ...buildSignatureInstruction(input.profile),
     ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+    ...buildExportReadyInstruction(`LKPD_${input.topik || 'Bahasa_Inggris'}`, input.kelas, 'portrait'),
   ].join('\n');
 }
 
@@ -257,6 +279,11 @@ export function buildPerangkatPrompt(input: PerangkatPromptInput): string {
     '5. Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) dalam bentuk rubrik 4 interval (Perlu Bimbingan, Cukup, Baik, Sangat Baik)',
     ...buildSignatureInstruction(input.profile),
     ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+    ...buildExportReadyInstruction(
+      `Perangkat_${input.fokusBagian || 'CP_ATP_Prota_Promes_KKTP'}`,
+      input.kelas,
+      'landscape',
+    ),
   ].join('\n');
 }
 
@@ -273,6 +300,7 @@ export function buildVocabPrompt(input: VocabPromptInput): string {
     '  3. Daftar 6–10 Collocations / Ungkapan Sehari-hari yang berguna untuk Speaking & Writing',
     ...buildSignatureInstruction(input.profile),
     ...(input.catatanTambahan?.trim() ? ['', `Catatan Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+    ...buildExportReadyInstruction(`Vocab_Grammar_${input.topik || 'Bahasa_Inggris'}`, input.kelas, 'portrait'),
   ].join('\n');
 }
 
@@ -293,6 +321,7 @@ export function buildRubrikPrompt(input: RubrikPromptInput): string {
     '3. Contoh 4–6 kalimat umpan balik konstruktif dalam Bahasa Inggris + terjemahan Bahasa Indonesia (kategori: Sangat Baik, Berkembang, Perlu Pendampingan)',
     ...buildSignatureInstruction(input.profile),
     ...(input.catatanTambahan?.trim() ? ['', `Catatan Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+    ...buildExportReadyInstruction(`Rubrik_${input.skill || 'Penilaian'}`, input.kelas, 'portrait'),
   ].join('\n');
 }
 
@@ -309,6 +338,7 @@ export function buildEditingPrompt(input: EditingPromptInput): string {
     '1. Tampilkan versi hasil revisi yang rapi dan siap digunakan/dicetak.',
     '2. Di bagian paling bawah, buat daftar singkat "Ringkasan Perubahan" agar saya tahu bagian apa saja yang diperbaiki.',
     ...buildSignatureInstruction(input.profile),
+    ...buildExportReadyInstruction(`Revisi_${input.jenisDokumen || 'Dokumen'}`, input.kelas, 'portrait'),
     '',
     '--- MULAI DRAF ASLI ---',
     input.drafTeks?.trim() || '[Tempel hasil Modul Ajar / Soal / LKPD / teks Anda di sini]',
