@@ -263,7 +263,7 @@ app.post('/api/generate/perangkat', async (req: Request, res: Response) => {
       .join('\n');
 
     const systemInstruction =
-      'Anda adalah pakar kurikulum senior MGMP Bahasa Inggris SMP Indonesia (Kurikulum Merdeka - Fase D, mengacu pada BSKAP terbaru dan Pembelajaran Mendalam Kemendikdasmen dengan 8 Dimensi Profil Lulusan). Susun dokumen perangkat ajar LENGKAP 1 TAHUN (Semester Ganjil dan Semester Genap sekaligus) yang konsisten secara matematis antara Kalender Pekan Efektif, ATP, Prota (Ganjil + Genap), Promes Rinci (matriks mingguan), dan KKTP. Gunakan Bahasa Indonesia profesional untuk uraian pedagogis dan istilah Bahasa Inggris resmi untuk materi/genre teks.';
+      'Anda adalah pakar kurikulum senior MGMP Bahasa Inggris SMP Indonesia (Kurikulum Merdeka - Fase D, mengacu pada Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025 dan Pembelajaran Mendalam). Susun dokumen perangkat ajar LENGKAP 1 TAHUN (Semester Ganjil dan Semester Genap sekaligus) yang konsisten secara matematis antara Kalender Pekan Efektif, ATP, Prota (Ganjil + Genap), Promes Rinci (matriks mingguan), dan KKTP. Gunakan Bahasa Indonesia profesional untuk uraian pedagogis dan istilah Bahasa Inggris resmi untuk materi/genre teks.';
 
     const userPrompt = `Susun perangkat ajar lengkap 1 Tahun Ajaran (Semester Ganjil DAN Genap) Bahasa Inggris SMP:
 - Kelas: ${kelas} (Fase D)
@@ -273,13 +273,18 @@ app.post('/api/generate/perangkat', async (req: Request, res: Response) => {
 - Total Alokasi 1 Tahun: ${totalJpSetahun} JP
 Rincian Pekan Efektif per Bulan:
 ${calendarSummary}
-${fokusTopik ? `- Fokus topik / konteks sekolah: ${fokusTopik}` : ''}
 ${catatanSekolah ? `- Catatan tambahan: ${catatanSekolah}` : ''}
-- Prioritas Dimensi Profil Lulusan pilihan guru: ${profilLulusan.join(', ')}
 
 Aturan WAJIB:
-1. CP mencakup tepat 3 elemen resmi Fase D: Menyimak - Berbicara (Listening - Speaking), Membaca - Memirsa (Reading - Viewing), dan Menulis - Mempresentasikan (Writing - Presenting).
-2. ATP mencakup 10–12 Tujuan Pembelajaran berurutan untuk 1 tahun: 5–6 TP berlabel semester "Ganjil" (total JP mendekati atau sama dengan ${totalJpGanjil} JP, kode ${kelas}.1 s.d. ${kelas}.5/6) dan 5–6 TP berlabel semester "Genap" (total JP mendekati atau sama dengan ${totalJpGenap} JP). Gunakan angka JP kelipatan ${jpPerPekan} atau angka umum (4, 6, 8, 12, 16, 20). Untuk kolom "profilPelajar", WAJIB pilihkan 2–3 dimensi relevan dari daftar prioritas pilihan guru (${profilLulusan.join(', ')}) yang merupakan bagian dari 8 Dimensi Profil Lulusan resmi (Keimanan dan Ketakwaan terhadap Tuhan YME, Kewargaan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi), dipisahkan koma — JANGAN gunakan istilah Profil Pelajar Pancasila.
+1. CP mengikuti rumusan resmi Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025 untuk Bahasa Inggris Fase D (tepat 3 elemen):
+   - Menyimak - Berbicara (Listening - Speaking): "Memahami alur informasi secara keseluruhan, gagasan utama dan informasi rinci dari teks lisan tentang topik sehari-hari atau yang sesuai dengan minat; menggunakan bahasa Inggris untuk mengungkapkan gagasan dan pengalaman dalam berbagai jenis teks secara lisan tentang topik yang dibahas dengan menggunakan kalimat sederhana dan majemuk baik formal maupun informal sesuai konteks."
+   - Membaca - Memirsa (Reading - Viewing): "Memahami alur informasi, informasi tersurat dan tersirat dari berbagai jenis teks tertulis atau teks multimodal tentang topik sehari-hari atau yang sesuai dengan minat dan meresponnya sesuai konteks."
+   - Menulis - Mempresentasikan (Writing - Presenting): "Mengomunikasikan gagasan dan pengalaman mereka dalam berbagai jenis teks secara tertulis atau teks multimodal tentang topik sehari-hari atau yang sesuai dengan minat dengan mulai menggunakan kalimat sederhana dan majemuk dengan struktur teks dan unsur kebahasaan yang tepat; mengungkapkan pendapat dan mempertahankan argumen tentang suatu isu terkait topik sehari-hari atau yang sesuai dengan minat."
+   Jangan mencantumkan beban jam (JP), fokus topik tertentu, atau 8 Dimensi Profil Lulusan di dalam deskripsi CP.
+2. ATP merupakan turunan langsung dari CP dan mencakup 10–12 Tujuan Pembelajaran berurutan untuk 1 tahun: 5–6 TP berlabel semester "Ganjil" (total JP mendekati atau sama dengan ${totalJpGanjil} JP, kode ${kelas}.1 s.d. ${kelas}.5/6) dan 5–6 TP berlabel semester "Genap" (total JP mendekati atau sama dengan ${totalJpGenap} JP). Gunakan angka genap (4, 6, 8, 12, 16, 20). Untuk setiap baris ATP WAJIB isi:
+   - "capaianPembelajaran": kutipan/ringkasan CP resmi BSKAP No. 046/H/KR/2025 yang sesuai dengan "elemen" baris tersebut.
+   - "indikatorTp": indikator ketercapaian TP (IKTP) yang terukur & konkret (untuk menu TP turunan ATP).
+   Tidak perlu mengisi daftar 8 Dimensi Profil Lulusan pada ATP (cukup string kosong "" untuk "profilPelajar").
 3. Prota memuat SEMUA TP Semester "Ganjil" dan "Genap" secara urut dan konsisten dengan ATP (elemen, kodeTp, materiPokok, alokasiJp).
 4. PromesRinci ("promesDetail") memuat setiap materi dari ATP/Prota dengan array "pekan" berisi TEPAT 30 string (6 bulan × 5 minggu per bulan; indeks 0–4 = bulan 1, 5–9 = bulan 2, ..., 25–29 = bulan 6). Isi slot minggu aktif dengan string JP seperti "${jpPerPekan}" (dan "" untuk minggu kosong). Total angka pada "pekan" tiap baris harus sesuai dengan nilai "jp" baris tersebut!
 5. KKTP berisi deskripsi 4 interval ketercapaian untuk setiap TP.`;
@@ -310,12 +315,14 @@ Aturan WAJIB:
               kode: { type: 'string' },
               semester: { type: 'string', enum: ['Ganjil', 'Genap'] },
               elemen: { type: 'string' },
+              capaianPembelajaran: { type: 'string' },
               tujuanPembelajaran: { type: 'string' },
+              indikatorTp: { type: 'string' },
               materiPokok: { type: 'string' },
               profilPelajar: { type: 'string' },
               jp: { type: 'number' },
             },
-            required: ['kode', 'semester', 'elemen', 'tujuanPembelajaran', 'materiPokok', 'profilPelajar', 'jp'],
+            required: ['kode', 'semester', 'elemen', 'capaianPembelajaran', 'tujuanPembelajaran', 'indikatorTp', 'materiPokok', 'jp'],
           },
         },
         prota: {
@@ -480,18 +487,25 @@ app.post('/api/generate/perangkat-section', async (req: Request, res: Response) 
 Beban belajar: ${jpPerPekan} JP/pekan
 Target Semester Ganjil: ${pekanGanjil} pekan efektif (${totalJpGanjil} JP)
 Target Semester Genap: ${pekanGenap} pekan efektif (${totalJpGenap} JP)
-${fokusTopik ? `Fokus topik: ${fokusTopik}` : ''}
-${catatanSekolah ? `Catatan konteks sekolah: ${catatanSekolah}` : ''}
-Prioritas 8 Dimensi Profil Lulusan: ${profilLulusan.join(', ')}${atpRefText}`;
+${catatanSekolah ? `Catatan konteks sekolah: ${catatanSekolah}` : ''}${atpRefText}`;
 
     const systemInstruction =
-      'Anda adalah pakar kurikulum senior MGMP Bahasa Inggris SMP Indonesia (Kurikulum Merdeka - Fase D, Pembelajaran Mendalam Kemendikdasmen dengan 8 Dimensi Profil Lulusan). Susun HANYA bagian perangkat ajar yang diminta secara lengkap, rapi, akurat, dan siap cetak.';
+      section === 'cp'
+        ? 'Anda adalah pakar kurikulum senior MGMP Bahasa Inggris SMP Indonesia. Sajikan Capaian Pembelajaran (CP) resmi Bahasa Inggris Fase D sesuai Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025 secara akurat dan utuh tanpa menambahkan beban jam mengajar (JP), fokus topik tertentu, atau daftar 8 Dimensi Profil Lulusan.'
+        : 'Anda adalah pakar kurikulum senior MGMP Bahasa Inggris SMP Indonesia (Kurikulum Merdeka - Fase D, mengacu pada Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025 dan Pembelajaran Mendalam dengan 8 Dimensi Profil Lulusan). Susun HANYA bagian perangkat ajar yang diminta secara lengkap, rapi, akurat, dan siap cetak.';
 
     let userPrompt = '';
     let schema: Record<string, unknown> = {};
 
     if (section === 'cp') {
-      userPrompt = `Susun Capaian Pembelajaran (CP) resmi Bahasa Inggris SMP Fase D untuk:\n${contextHeader}\n\nAturan: Tepat 3 elemen resmi: (1) Menyimak - Berbicara (Listening - Speaking), (2) Membaca - Memirsa (Reading - Viewing), dan (3) Menulis - Mempresentasikan (Writing - Presenting). Sesuaikan konteks penerapan untuk Kelas ${kelas}.`;
+      userPrompt = `Sajikan Capaian Pembelajaran (CP) resmi Bahasa Inggris SMP/MTs/Program Paket B Fase D (Kelas ${kelas}) berdasarkan **Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025**.${catatanSekolah ? `\nCatatan konteks: ${catatanSekolah}` : ''}
+
+Aturan WAJIB:
+1. Tepat 3 elemen resmi Fase D sesuai BSKAP Nomor 046/H/KR/2025:
+   - "Menyimak - Berbicara (Listening - Speaking)": Memahami alur informasi secara keseluruhan, gagasan utama dan informasi rinci dari teks lisan tentang topik sehari-hari atau yang sesuai dengan minat; menggunakan bahasa Inggris untuk mengungkapkan gagasan dan pengalaman dalam berbagai jenis teks secara lisan tentang topik yang dibahas dengan menggunakan kalimat sederhana dan majemuk baik formal maupun informal sesuai konteks.
+   - "Membaca - Memirsa (Reading - Viewing)": Memahami alur informasi, informasi tersurat dan tersirat dari berbagai jenis teks tertulis atau teks multimodal tentang topik sehari-hari atau yang sesuai dengan minat dan meresponnya sesuai konteks.
+   - "Menulis - Mempresentasikan (Writing - Presenting)": Mengomunikasikan gagasan dan pengalaman mereka dalam berbagai jenis teks secara tertulis atau teks multimodal tentang topik sehari-hari atau yang sesuai dengan minat dengan mulai menggunakan kalimat sederhana dan majemuk dengan struktur teks dan unsur kebahasaan yang tepat; mengungkapkan pendapat dan mempertahankan argumen tentang suatu isu terkait topik sehari-hari atau yang sesuai dengan minat.
+2. Pertahankan rumusan resmi pemerintah tersebut secara utuh dan akurat (jangan diubah menjadi daftar JP, fokus topik khusus, atau 8 Dimensi Profil Lulusan).`;
       schema = {
         type: 'object',
         properties: {
@@ -510,7 +524,19 @@ Prioritas 8 Dimensi Profil Lulusan: ${profilLulusan.join(', ')}${atpRefText}`;
         required: ['cp'],
       };
     } else if (section === 'atp') {
-      userPrompt = `Susun Alur Tujuan Pembelajaran (ATP) Bahasa Inggris SMP 1 Tahun (Ganjil & Genap) untuk:\n${contextHeader}\n\nAturan:\n1. Buat 10–12 Tujuan Pembelajaran berurutan: 5–6 TP semester "Ganjil" (total JP mendekati ${totalJpGanjil} JP, kode ${kelas}.1 dst.) dan 5–6 TP semester "Genap" (total JP mendekati ${totalJpGenap} JP).\n2. Gunakan JP kelipatan ${jpPerPekan} atau angka umum (4, 6, 8, 12, 16, 20).\n3. Untuk kolom "profilPelajar", pilihkan 2–3 dimensi relevan dari daftar prioritas guru (${profilLulusan.join(', ')}), dipisahkan koma. JANGAN gunakan istilah Profil Pelajar Pancasila.`;
+      const existingCp = Array.isArray(req.body?.existingCp) ? req.body.existingCp : [];
+      const cpRefText =
+        existingCp.length > 0
+          ? `\nAcuan CP resmi yang harus diturunkan:\n${existingCp
+              .map((c: { elemen?: string; deskripsi?: string }) => `- ${c.elemen || ''}: ${c.deskripsi || ''}`)
+              .join('\n')}`
+          : '';
+      const atpContextHeader = `Kelas: ${kelas} (Fase D, SMP)
+Total JP Semester Ganjil: ${totalJpGanjil} JP (${pekanGanjil} pekan efektif)
+Total JP Semester Genap: ${totalJpGenap} JP (${pekanGenap} pekan efektif)
+Total JP 1 Tahun: ${totalJpGanjil + totalJpGenap} JP
+${catatanSekolah ? `Catatan konteks sekolah: ${catatanSekolah}` : ''}${atpRefText}`;
+      userPrompt = `Susun Alur Tujuan Pembelajaran (ATP) Bahasa Inggris SMP 1 Tahun (Ganjil & Genap) sebagai turunan dari CP resmi BSKAP No. 046/H/KR/2025 untuk:\n${atpContextHeader}${cpRefText}\n\nAturan:\n1. Buat 10–12 Tujuan Pembelajaran berurutan: 5–6 TP semester "Ganjil" (total JP tepat atau mendekati ${totalJpGanjil} JP, kode ${kelas}.1 dst.) dan 5–6 TP semester "Genap" (total JP tepat atau mendekati ${totalJpGenap} JP).\n2. Bagikan alokasi JP tiap TP secara proporsional agar jumlah seluruh TP Semester Ganjil = ${totalJpGanjil} JP dan Semester Genap = ${totalJpGenap} JP (gunakan angka genap seperti 4, 6, 8, 12, 16, 20).\n3. Isi "capaianPembelajaran" dengan kutipan/ringkasan CP sesuai elemen baris tersebut.\n4. Isi "indikatorTp" dengan indikator ketercapaian TP (IKTP) yang terukur & konkret untuk daftar TP.\n5. Jangan memasukkan 8 Dimensi Profil Lulusan atau fokus topik khusus di sini (cukup isi "profilPelajar" dengan string kosong "").`;
       schema = {
         type: 'object',
         properties: {
@@ -522,12 +548,14 @@ Prioritas 8 Dimensi Profil Lulusan: ${profilLulusan.join(', ')}${atpRefText}`;
                 kode: { type: 'string' },
                 semester: { type: 'string', enum: ['Ganjil', 'Genap'] },
                 elemen: { type: 'string' },
+                capaianPembelajaran: { type: 'string' },
                 tujuanPembelajaran: { type: 'string' },
+                indikatorTp: { type: 'string' },
                 materiPokok: { type: 'string' },
                 profilPelajar: { type: 'string' },
                 jp: { type: 'number' },
               },
-              required: ['kode', 'semester', 'elemen', 'tujuanPembelajaran', 'materiPokok', 'profilPelajar', 'jp'],
+              required: ['kode', 'semester', 'elemen', 'capaianPembelajaran', 'tujuanPembelajaran', 'indikatorTp', 'materiPokok', 'jp'],
             },
           },
         },

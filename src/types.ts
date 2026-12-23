@@ -36,7 +36,15 @@ export interface SchoolProfile {
 }
 
 export interface CoverConfig {
-  template: 'minimalis' | 'akademik' | 'elegan';
+  template:
+    | 'minimalis'
+    | 'akademik'
+    | 'elegan'
+    | 'geometris'
+    | 'editorial'
+    | 'nusantara'
+    | 'banner'
+    | 'poster';
   themeColor: string;
   judul: string;
   subjudul: string;
@@ -46,6 +54,10 @@ export interface CoverConfig {
   catatanBawah: string;
   showPemdaLogo: boolean;
   showSchoolLogo: boolean;
+  customImage?: string; // Compressed Base64 Data URL
+  imagePosition?: 'top' | 'center' | 'background';
+  imageOpacity?: number; // 0.05 - 0.65 for background layers
+  imageFit?: 'cover' | 'contain';
 }
 
 // 1. Perangkat Ajar (CP, ATP, Prota, Promes, KKTP)
@@ -67,7 +79,9 @@ export interface PerangkatATP {
   kode: string;
   semester: 'Ganjil' | 'Genap';
   elemen: string;
+  capaianPembelajaran?: string; // Turunan dari CP resmi sesuai elemen
   tujuanPembelajaran: string;
+  indikatorTp?: string; // Indikator Ketercapaian TP (IKTP) pada menu TP
   materiPokok: string;
   profilPelajar: string;
   jp: number;

@@ -98,7 +98,10 @@ export interface PerangkatPromptInput {
   kelas: string;
   tahunAjaran?: string;
   jpPerPekan?: number;
+  jpGanjil?: number;
+  jpGenap?: number;
   fokusBagian?: string;
+  hanyaCp?: boolean;
   catatanTambahan?: string;
 }
 
@@ -261,6 +264,29 @@ export function buildLkpdPrompt(input: LkpdPromptInput): string {
 }
 
 export function buildPerangkatPrompt(input: PerangkatPromptInput): string {
+  if (input.hanyaCp) {
+    return [
+      'Peran: Anda adalah konsultan kurikulum dan pengurus MGMP Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
+      '',
+      ...buildIdentityBlock(input.profile),
+      `Tugas: Susun dokumen **Capaian Pembelajaran (CP) Bahasa Inggris Fase D (Kelas ${input.kelas})** sesuai ketetapan pemerintah terbaru yaitu **Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025** tentang Capaian Pembelajaran pada Pendidikan Anak Usia Dini, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah.`,
+      `- Kelas / Fase: Kelas ${input.kelas} / Fase D (SMP/MTs/Program Paket B)`,
+      `- Tahun Ajaran: ${input.tahunAjaran || input.profile?.tahunAjaran || '2026/2027'}`,
+      '- Jangan mencantumkan beban jam mengajar (JP/pekan), fokus topik tertentu, maupun daftar 8 Dimensi Profil Lulusan di dalam dokumen CP.',
+      '',
+      'Format Output yang Diharapkan (gunakan tabel markdown rapi):',
+      '1. Cantumkan dasar hukum resmi (Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025) dan paragraf pengantar singkat Fase D.',
+      '2. Tabel CP berisi tepat 3 elemen resmi:',
+      '   - Menyimak - Berbicara (Listening - Speaking)',
+      '   - Membaca - Memirsa (Reading - Viewing)',
+      '   - Menulis - Mempresentasikan (Writing - Presenting)',
+      '   Gunakan rumusan resmi terbaru BSKAP No. 046/H/KR/2025 secara akurat dan utuh.',
+      ...buildSignatureInstruction(input.profile),
+      ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
+      ...buildExportReadyInstruction(`CP_Bahasa_Inggris_Fase_D_Kelas_${input.kelas}`, input.kelas, 'portrait'),
+    ].join('\n');
+  }
+
   return [
     'Peran: Anda adalah konsultan kurikulum dan pengurus MGMP Bahasa Inggris SMP (Kurikulum Merdeka Fase D).',
     '',
@@ -268,15 +294,22 @@ export function buildPerangkatPrompt(input: PerangkatPromptInput): string {
     `Tugas: Susun dokumen ${input.fokusBagian || 'CP, ATP, Prota, Promes, Rincian Pekan Efektif & KKTP'} Bahasa Inggris lengkap dengan rincian:`,
     `- Kelas: Kelas ${input.kelas} (Fase D)`,
     `- Tahun Ajaran: ${input.tahunAjaran || input.profile?.tahunAjaran || '2026/2027'}`,
-    `- Alokasi JP per Pekan: ${input.jpPerPekan || 4} JP`,
-    '- Gunakan istilah **8 Dimensi Profil Lulusan** (bukan Profil Pelajar Pancasila).',
+    ...(typeof input.jpGanjil === 'number' && typeof input.jpGenap === 'number'
+      ? [
+          `- Total JP Semester Ganjil: ${input.jpGanjil} JP`,
+          `- Total JP Semester Genap: ${input.jpGenap} JP`,
+          `- Total JP 1 Tahun: ${input.jpGanjil + input.jpGenap} JP`,
+        ]
+      : [`- Alokasi JP per Pekan: ${input.jpPerPekan || 4} JP`]),
+    '- Gunakan acuan CP terbaru **Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025**. (Pengaturan fokus topik dan 8 Dimensi Profil Lulusan cukup di Modul Ajar).',
     '',
     'Format Output yang Diharapkan (gunakan tabel markdown rapi):',
-    '1. Capaian Pembelajaran (CP) per elemen (Menyimak–Berbicara, Membaca–Memirsa, Menulis–Mempresentasikan)',
-    '2. Rincian Pekan Efektif (Semester Ganjil & Genap, tanpa mencampurkan kolom JP yang tidak diperlukan)',
-    '3. Alur Tujuan Pembelajaran (ATP): Kode TP | Semester | Elemen | Tujuan Pembelajaran | Materi Pokok | Dimensi Profil Lulusan | Alokasi JP',
-    '4. Program Tahunan (Prota) dan distribusi Semester (Promes)',
-    '5. Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) dalam bentuk rubrik 4 interval (Perlu Bimbingan, Cukup, Baik, Sangat Baik)',
+    '1. Capaian Pembelajaran (CP) per elemen resmi BSKAP No. 046/H/KR/2025 (Menyimak–Berbicara, Membaca–Memirsa, Menulis–Mempresentasikan)',
+    '2. Rincian Pekan Efektif (Semester Ganjil & Genap)',
+    '3. Alur Tujuan Pembelajaran (ATP) sebagai turunan dari CP: Semester | Kode TP | Elemen | CP (Turunan) | Tujuan Pembelajaran | Materi Pokok | Alokasi JP',
+    '4. Tujuan Pembelajaran (TP) sebagai turunan dari ATP (dipisah Semester Ganjil & Genap): Kode TP | Elemen | Rumusan TP | Indikator Ketercapaian (IKTP) | Materi Pokok | JP',
+    '5. Program Tahunan (Prota) dan distribusi Semester (Promes)',
+    '6. Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) dalam bentuk rubrik 4 interval (Perlu Bimbingan, Cukup, Baik, Sangat Baik)',
     ...buildSignatureInstruction(input.profile),
     ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
     ...buildExportReadyInstruction(

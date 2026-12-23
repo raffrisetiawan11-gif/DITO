@@ -29,7 +29,6 @@ import { CoverGeneratorView } from './CoverGeneratorView';
 import { InlinePromptPanel } from './InlinePromptPanel';
 import { buildPerangkatPrompt } from '../utils/promptBuilder';
 import { copyPlainText, exportHtmlToWord, exportRowsToCsv, printElementDocument } from '../utils/exporters';
-import { ProfilLulusanDropdown, parseProfilString } from './ProfilLulusanDropdown';
 
 const DEFAULT_PEKAN_EFEKTIF: PekanEfektifBulan[] = [
   { bulan: 'Jul', namaLengkap: 'Juli', semester: 'Ganjil', totalPekan: 5, pekanTidakEfektif: 2, keteranganTidakEfektif: 'Libur & MPLS' },
@@ -130,17 +129,17 @@ function createStarterCp(): PerangkatCP[] {
     {
       elemen: 'Menyimak - Berbicara (Listening - Speaking)',
       deskripsi:
-        'Peserta didik menggunakan Bahasa Inggris untuk berinteraksi dan saling bertukar ide, pengalaman, minat, pendapat, dan pandangan dengan guru, teman sebaya, dan orang lain dalam berbagai konteks familiar di lingkungan sekolah dan rumah.',
+        'Memahami alur informasi secara keseluruhan, gagasan utama dan informasi rinci dari teks lisan tentang topik sehari-hari atau yang sesuai dengan minat; menggunakan bahasa Inggris untuk mengungkapkan gagasan dan pengalaman dalam berbagai jenis teks secara lisan tentang topik yang dibahas dengan menggunakan kalimat sederhana dan majemuk baik formal maupun informal sesuai konteks.',
     },
     {
       elemen: 'Membaca - Memirsa (Reading - Viewing)',
       deskripsi:
-        'Peserta didik membaca dan merespons teks familiar dan tidak familiar yang mengandung struktur yang telah dipelajari dan kosakata yang familiar secara mandiri.',
+        'Memahami alur informasi, informasi tersurat dan tersirat dari berbagai jenis teks tertulis atau teks multimodal tentang topik sehari-hari atau yang sesuai dengan minat dan meresponnya sesuai konteks.',
     },
     {
       elemen: 'Menulis - Mempresentasikan (Writing - Presenting)',
       deskripsi:
-        'Peserta didik mengomunikasikan ide dan pengalaman mereka melalui paragraf sederhana dan terstruktur, menunjukkan perkembangan penggunaan kosakata spesifik dan struktur kalimat sederhana.',
+        'Mengomunikasikan gagasan dan pengalaman mereka dalam berbagai jenis teks secara tertulis atau teks multimodal tentang topik sehari-hari atau yang sesuai dengan minat dengan mulai menggunakan kalimat sederhana dan majemuk dengan struktur teks dan unsur kebahasaan yang tepat; mengungkapkan pendapat dan mempertahankan argumen tentang suatu isu terkait topik sehari-hari atau yang sesuai dengan minat.',
     },
   ];
 }
@@ -157,11 +156,31 @@ function createStarterKktpRow(kelas: string, semester: 'Ganjil' | 'Genap', idx: 
   };
 }
 
-type GeneratableSection = 'cp' | 'atp' | 'prota' | 'promes' | 'kktp';
+function resolveCpForElemen(elemen: string, cpList: PerangkatCP[]): string {
+  const source = cpList.length > 0 ? cpList : createStarterCp();
+  const norm = (elemen || '').toLowerCase();
+  const match = source.find((c) => {
+    const ce = c.elemen.toLowerCase();
+    if (norm.includes('menyimak') || norm.includes('berbicara') || norm.includes('listen') || norm.includes('speak')) {
+      return ce.includes('menyimak') || ce.includes('listen');
+    }
+    if (norm.includes('membaca') || norm.includes('memirsa') || norm.includes('read') || norm.includes('view')) {
+      return ce.includes('membaca') || ce.includes('read');
+    }
+    if (norm.includes('menulis') || norm.includes('mempresentasi') || norm.includes('writ') || norm.includes('present')) {
+      return ce.includes('menulis') || ce.includes('writ');
+    }
+    return ce.includes(norm) || (norm.length > 3 && norm.includes(ce.split('(')[0].trim()));
+  });
+  return match?.deskripsi || source[0]?.deskripsi || '';
+}
+
+type GeneratableSection = 'cp' | 'atp' | 'tp' | 'prota' | 'promes' | 'kktp';
 
 const SECTION_LABELS: Record<GeneratableSection, string> = {
   cp: 'CP',
   atp: 'ATP',
+  tp: 'TP',
   prota: 'Prota',
   promes: 'Promes',
   kktp: 'KKTP',
@@ -170,6 +189,7 @@ const SECTION_LABELS: Record<GeneratableSection, string> = {
 const SECTION_FULL_LABELS: Record<GeneratableSection, string> = {
   cp: 'Capaian Pembelajaran (CP)',
   atp: 'Alur Tujuan Pembelajaran (ATP)',
+  tp: 'Tujuan Pembelajaran (TP)',
   prota: 'Program Tahunan (Prota)',
   promes: 'Program Semester Rinci (Promes)',
   kktp: 'Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)',
@@ -178,7 +198,10 @@ const SECTION_FULL_LABELS: Record<GeneratableSection, string> = {
 function summarizeSections(d: PerangkatData): string {
   const parts: string[] = [];
   if (d.cp.length > 0) parts.push('CP');
-  if (d.atp.length > 0) parts.push('ATP');
+  if (d.atp.length > 0) {
+    parts.push('ATP');
+    parts.push('TP');
+  }
   if (d.prota.length > 0) parts.push('Prota');
   if ((d.promesDetail?.length || d.promes?.length || 0) > 0) parts.push('Promes');
   if (d.kktp.length > 0) parts.push('KKTP');
@@ -195,7 +218,7 @@ interface PerangkatGeneratorViewProps {
   onSaveDocument: (doc: SavedDocument) => void;
 }
 
-type SectionTab = 'semua' | 'cover' | 'pekan' | 'cp' | 'atp' | 'prota' | 'promes' | 'kktp';
+type SectionTab = 'pekan' | 'cp' | 'atp' | 'tp' | 'prota' | 'promes' | 'kktp' | 'cover' | 'semua';
 
 export function PerangkatGeneratorView({
   profile,
@@ -208,14 +231,7 @@ export function PerangkatGeneratorView({
 }: PerangkatGeneratorViewProps) {
   const [kelas, setKelas] = useState('8');
   const [jpPerPekan, setJpPerPekan] = useState(4);
-  const [fokusTopik, setFokusTopik] = useState('');
   const [catatanSekolah, setCatatanSekolah] = useState('');
-  const [selectedProfil, setSelectedProfil] = useState<string[]>([
-    'Penalaran Kritis',
-    'Kolaborasi',
-    'Kreativitas',
-    'Komunikasi',
-  ]);
   const [pekanEfektif, setPekanEfektif] = useState<PekanEfektifBulan[]>(DEFAULT_PEKAN_EFEKTIF);
   const [showCalendarConfig, setShowCalendarConfig] = useState(true);
 
@@ -224,7 +240,7 @@ export function PerangkatGeneratorView({
   const [error, setError] = useState('');
   const [data, setData] = useState<PerangkatData | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<SectionTab>(initialTab || 'semua');
+  const [activeTab, setActiveTab] = useState<SectionTab>(initialTab || 'pekan');
   const [promesSemesterView, setPromesSemesterView] = useState<'Semua' | 'Ganjil' | 'Genap'>('Semua');
   const [savedMsg, setSavedMsg] = useState('');
   const [showPromptPanel, setShowPromptPanel] = useState(false);
@@ -237,29 +253,10 @@ export function PerangkatGeneratorView({
 
   const promptFocusLabel =
     activeTab === 'semua' || activeTab === 'cover'
-      ? 'CP, ATP, Prota, Promes, Rincian Pekan Efektif & KKTP'
+      ? 'CP, ATP, TP, Prota, Promes, Rincian Pekan Efektif & KKTP'
       : activeTab === 'pekan'
         ? 'Rincian Pekan Efektif'
         : SECTION_FULL_LABELS[activeTab];
-
-  const generatedPerangkatPrompt = useMemo(
-    () =>
-      buildPerangkatPrompt({
-        profile,
-        kelas,
-        tahunAjaran: profile.tahunAjaran,
-        jpPerPekan,
-        fokusBagian: promptFocusLabel,
-        catatanTambahan: [
-          fokusTopik.trim() ? `Fokus topik/tema: ${fokusTopik.trim()}` : '',
-          catatanSekolah.trim() ? `Catatan sekolah/konteks: ${catatanSekolah.trim()}` : '',
-          selectedProfil.length > 0 ? `Dimensi Profil Lulusan pilihan: ${selectedProfil.join(', ')}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      }),
-    [profile, kelas, jpPerPekan, promptFocusLabel, fokusTopik, catatanSekolah, selectedProfil],
-  );
 
   useEffect(() => {
     if (initialDoc && initialDoc.category === 'perangkat') {
@@ -315,6 +312,34 @@ export function PerangkatGeneratorView({
     };
   }, [data?.pekanEfektif, data?.jpPerPekan, pekanEfektif, jpPerPekan]);
 
+  const generatedPerangkatPrompt = useMemo(
+    () =>
+      buildPerangkatPrompt({
+        profile,
+        kelas,
+        tahunAjaran: profile.tahunAjaran,
+        jpPerPekan:
+          activeTab === 'cp' || activeTab === 'atp' || activeTab === 'tp' ? undefined : jpPerPekan,
+        jpGanjil: activeTab === 'atp' || activeTab === 'tp' ? calendarStats.jpGanjil : undefined,
+        jpGenap: activeTab === 'atp' || activeTab === 'tp' ? calendarStats.jpGenap : undefined,
+        fokusBagian: promptFocusLabel,
+        hanyaCp: activeTab === 'cp',
+        catatanTambahan: catatanSekolah.trim()
+          ? `Catatan sekolah/konteks: ${catatanSekolah.trim()}`
+          : '',
+      }),
+    [
+      profile,
+      kelas,
+      jpPerPekan,
+      activeTab,
+      promptFocusLabel,
+      catatanSekolah,
+      calendarStats.jpGanjil,
+      calendarStats.jpGenap,
+    ],
+  );
+
   const updateCalendarMonth = (
     idx: number,
     patch: Partial<PekanEfektifBulan>,
@@ -341,9 +366,7 @@ export function PerangkatGeneratorView({
           kelas,
           jpPerPekan,
           pekanEfektif,
-          fokusTopik,
           catatanSekolah,
-          profilLulusan: selectedProfil,
         }),
       });
       const payload = await res.json();
@@ -395,20 +418,28 @@ export function PerangkatGeneratorView({
   const handleGenerateSection = async (section: GeneratableSection) => {
     setSectionLoading(section);
     setError('');
+    const apiSection = section === 'tp' ? 'atp' : section;
     try {
       const res = await fetch('/api/generate/perangkat-section', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          section,
-          kelas,
-          jpPerPekan,
-          pekanEfektif,
-          fokusTopik,
-          catatanSekolah,
-          profilLulusan: selectedProfil,
-          existingAtp: data?.atp || [],
-        }),
+        body: JSON.stringify(
+          apiSection === 'cp'
+            ? {
+                section: apiSection,
+                kelas,
+                catatanSekolah,
+              }
+            : {
+                section: apiSection,
+                kelas,
+                jpPerPekan,
+                pekanEfektif,
+                catatanSekolah,
+                existingCp: data?.cp && data.cp.length > 0 ? data.cp : createStarterCp(),
+                existingAtp: data?.atp || [],
+              },
+        ),
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error || `Gagal menyusun ${SECTION_LABELS[section]}.`);
@@ -422,24 +453,26 @@ export function PerangkatGeneratorView({
       const secData = (payload.data || {}) as Record<string, unknown>;
       let updated: PerangkatData = base;
 
-      if (section === 'cp' && Array.isArray(secData.cp)) {
+      if (apiSection === 'cp' && Array.isArray(secData.cp)) {
         updated = { ...base, cp: secData.cp as PerangkatCP[] };
-      } else if (section === 'atp' && Array.isArray(secData.atp)) {
+      } else if (apiSection === 'atp' && Array.isArray(secData.atp)) {
+        const cpSource = base.cp.length > 0 ? base.cp : createStarterCp();
         const atpRows = (secData.atp as PerangkatATP[]).map((a) => ({
           ...a,
           semester: a.semester === 'Genap' ? ('Genap' as const) : ('Ganjil' as const),
+          capaianPembelajaran: a.capaianPembelajaran || resolveCpForElemen(a.elemen, cpSource),
         }));
         updated = syncDerivedFromAtp(atpRows, base);
-      } else if (section === 'prota' && Array.isArray(secData.prota)) {
+      } else if (apiSection === 'prota' && Array.isArray(secData.prota)) {
         const protaRows = (secData.prota as PerangkatProta[]).map((p, idx) => ({
           ...p,
           no: p.no || idx + 1,
           semester: String(p.semester).toLowerCase() === 'genap' ? ('Genap' as const) : ('Ganjil' as const),
         }));
         updated = { ...base, prota: protaRows };
-      } else if (section === 'promes' && Array.isArray(secData.promesDetail)) {
+      } else if (apiSection === 'promes' && Array.isArray(secData.promesDetail)) {
         updated = { ...base, promesDetail: secData.promesDetail as PerangkatPromesRow[] };
-      } else if (section === 'kktp' && Array.isArray(secData.kktp)) {
+      } else if (apiSection === 'kktp' && Array.isArray(secData.kktp)) {
         updated = { ...base, kktp: secData.kktp as PerangkatKKTP[] };
       }
 
@@ -466,35 +499,40 @@ export function PerangkatGeneratorView({
       return;
     }
 
-    const defaultProfil =
-      selectedProfil.length > 0
-        ? selectedProfil.slice(0, 3).join(', ')
-        : 'Penalaran Kritis, Kreativitas, Komunikasi';
-
     if (section === 'cp') {
       persistData({ ...base, cp: createStarterCp() }, 'Template CP siap diedit.');
-    } else if (section === 'atp') {
+    } else if (section === 'atp' || section === 'tp') {
+      const cpSource = base.cp.length > 0 ? base.cp : createStarterCp();
       const starterAtp: PerangkatATP[] = [
         {
           kode: `${kelas}.1`,
           semester: 'Ganjil',
           elemen: 'Menyimak - Berbicara',
+          capaianPembelajaran: resolveCpForElemen('Menyimak - Berbicara', cpSource),
           tujuanPembelajaran: 'Peserta didik mampu memahami dan menggunakan ungkapan interaksi sehari-hari sesuai konteks.',
+          indikatorTp: 'Mengidentifikasi gagasan utama dan informasi rinci dari percakapan pendek serta merespons secara tepat.',
           materiPokok: 'Classroom & Daily Interaction',
-          profilPelajar: defaultProfil,
+          profilPelajar: '',
           jp: jpPerPekan * 2,
         },
         {
           kode: `${kelas}.2`,
           semester: 'Genap',
           elemen: 'Menulis - Mempresentasikan',
+          capaianPembelajaran: resolveCpForElemen('Menulis - Mempresentasikan', cpSource),
           tujuanPembelajaran: 'Peserta didik mampu menyusun dan mempresentasikan teks fungsional atau genre sederhana.',
+          indikatorTp: 'Menulis paragraf sederhana terstruktur dan mempresentasikannya dengan kosakata yang sesuai.',
           materiPokok: 'Simple Genre Text',
-          profilPelajar: defaultProfil,
+          profilPelajar: '',
           jp: jpPerPekan * 2,
         },
       ];
-      persistData(syncDerivedFromAtp(starterAtp, base), 'Template ATP siap diedit (Prota & Promes ikut tersinkron).');
+      persistData(
+        syncDerivedFromAtp(starterAtp, base),
+        section === 'tp'
+          ? 'Template TP (turunan ATP) siap diedit & tersinkron.'
+          : 'Template ATP siap diedit (TP, Prota & Promes ikut tersinkron).',
+      );
     } else if (section === 'prota') {
       const starterProta: PerangkatProta[] =
         base.atp.length > 0
@@ -648,16 +686,16 @@ export function PerangkatGeneratorView({
   const addAtpRow = (semester: 'Ganjil' | 'Genap') => {
     if (!data) return;
     const nextNum = data.atp.length + 1;
+    const defaultElemen = 'Menulis - Mempresentasikan';
     const newRow: PerangkatATP = {
       kode: `${data.kelas}.${nextNum}`,
       semester,
-      elemen: 'Menulis - Mempresentasikan',
+      elemen: defaultElemen,
+      capaianPembelajaran: resolveCpForElemen(defaultElemen, data.cp),
       tujuanPembelajaran: 'Peserta didik mampu menyusun teks sederhana sesuai konteks.',
+      indikatorTp: 'Menyusun teks runtut sesuai struktur teks dan unsur kebahasaan yang tepat.',
       materiPokok: 'New Learning Topic',
-      profilPelajar:
-        selectedProfil.length > 0
-          ? selectedProfil.slice(0, 3).join(', ')
-          : 'Penalaran Kritis, Kreativitas, Komunikasi',
+      profilPelajar: '',
       jp: data.jpPerPekan || jpPerPekan,
     };
     setData(syncDerivedFromAtp([...data.atp, newRow], data));
@@ -924,7 +962,8 @@ export function PerangkatGeneratorView({
 
     if (showSection('cp') && d.cp.length > 0) {
       blocks.push(`
-        <h3>Capaian Pembelajaran (CP) Fase D</h3>
+        <h3>Capaian Pembelajaran (CP) Bahasa Inggris Fase D — Keputusan Kepala BSKAP No. 046/H/KR/2025</h3>
+        <p style="font-size:10.5pt;color:#475569;margin-top:0;margin-bottom:8px;">Acuan resmi Kurikulum Merdeka Kemendikdasmen (SMP/MTs/Program Paket B, setara CEFR Level A2).</p>
         <table><thead><tr><th style="width:26%">Elemen</th><th>Deskripsi Capaian Pembelajaran</th></tr></thead>
         <tbody>${d.cp.map((c) => `<tr><td><strong>${escapeHtml(c.elemen)}</strong></td><td>${escapeHtml(c.deskripsi)}</td></tr>`).join('')}</tbody></table>
       `);
@@ -932,9 +971,41 @@ export function PerangkatGeneratorView({
 
     if (showSection('atp') && d.atp.length > 0) {
       blocks.push(`
-        <h3>Alur Tujuan Pembelajaran (ATP) — 1 Tahun</h3>
-        <table><thead><tr><th>Sem</th><th>Kode</th><th>Elemen</th><th>Tujuan Pembelajaran</th><th>Materi Pokok</th><th>Dimensi Profil Lulusan</th><th>JP</th></tr></thead>
-        <tbody>${d.atp.map((a) => `<tr><td>${a.semester}</td><td>${escapeHtml(a.kode)}</td><td>${escapeHtml(a.elemen)}</td><td>${escapeHtml(a.tujuanPembelajaran)}</td><td>${escapeHtml(a.materiPokok)}</td><td>${escapeHtml(a.profilPelajar)}</td><td style="text-align:center">${a.jp}</td></tr>`).join('')}</tbody></table>
+        <h3>Alur Tujuan Pembelajaran (ATP) — Turunan dari CP</h3>
+        <table><thead><tr><th>Sem</th><th>Kode</th><th>Elemen</th><th style="width:24%">Capaian Pembelajaran (CP)</th><th>Tujuan Pembelajaran</th><th>Materi Pokok</th><th>JP</th></tr></thead>
+        <tbody>${d.atp
+          .map(
+            (a) =>
+              `<tr><td>${a.semester}</td><td>${escapeHtml(a.kode)}</td><td>${escapeHtml(a.elemen)}</td><td style="font-size:9pt;">${escapeHtml(a.capaianPembelajaran || resolveCpForElemen(a.elemen, d.cp))}</td><td>${escapeHtml(a.tujuanPembelajaran)}</td><td>${escapeHtml(a.materiPokok)}</td><td style="text-align:center">${a.jp}</td></tr>`,
+          )
+          .join('')}</tbody></table>
+      `);
+    }
+
+    if (showSection('tp') && d.atp.length > 0) {
+      const renderTpWordRows = (sem: 'Ganjil' | 'Genap') => {
+        const list = d.atp.filter((a) => a.semester === sem);
+        if (list.length === 0) return '';
+        const sumJp = list.reduce((acc, x) => acc + (Number(x.jp) || 0), 0);
+        return `
+          <h4>Semester ${sem}</h4>
+          <table><thead><tr><th style="width:8%">Kode TP</th><th style="width:16%">Elemen</th><th>Rumusan Tujuan Pembelajaran (TP)</th><th style="width:24%">Indikator Ketercapaian (IKTP)</th><th style="width:16%">Materi Pokok</th><th style="width:8%">JP</th></tr></thead>
+          <tbody>
+            ${list
+              .map(
+                (a) =>
+                  `<tr><td><strong>${escapeHtml(a.kode)}</strong></td><td>${escapeHtml(a.elemen)}</td><td>${escapeHtml(a.tujuanPembelajaran)}</td><td>${escapeHtml(a.indikatorTp || '-')}</td><td>${escapeHtml(a.materiPokok)}</td><td style="text-align:center">${a.jp} JP</td></tr>`,
+              )
+              .join('')}
+            <tr style="background:#f1f5f9;font-weight:bold;"><td colspan="5" style="text-align:right">Subtotal JP Semester ${sem}</td><td style="text-align:center">${sumJp} JP</td></tr>
+          </tbody></table>
+        `;
+      };
+      blocks.push(`
+        <h3 style="${blocks.length > 0 ? 'page-break-before:always;' : ''}">Tujuan Pembelajaran (TP) — Turunan dari ATP</h3>
+        ${renderTpWordRows('Ganjil')}
+        <br/>
+        ${renderTpWordRows('Genap')}
       `);
     }
 
@@ -1021,7 +1092,7 @@ export function PerangkatGeneratorView({
       lines.push(
         '',
         'ALUR TUJUAN PEMBELAJARAN (ATP):',
-        ...data.atp.map((a) => `- [${a.semester}] ${a.kode} (${a.jp} JP) ${a.tujuanPembelajaran} | ${a.materiPokok} | ${a.profilPelajar}`),
+        ...data.atp.map((a) => `- [${a.semester}] ${a.kode} (${a.jp} JP) ${a.tujuanPembelajaran} | ${a.materiPokok}`),
       );
     }
     if (showSection('prota') && data.prota.length > 0) {
@@ -1263,6 +1334,8 @@ export function PerangkatGeneratorView({
         return data.cp.length > 0;
       case 'atp':
         return data.atp.length > 0;
+      case 'tp':
+        return data.atp.length > 0;
       case 'prota':
         return data.prota.length > 0;
       case 'promes':
@@ -1321,6 +1394,7 @@ export function PerangkatGeneratorView({
   const isSingleGeneratable =
     activeTab === 'cp' ||
     activeTab === 'atp' ||
+    activeTab === 'tp' ||
     activeTab === 'prota' ||
     activeTab === 'promes' ||
     activeTab === 'kktp';
@@ -1335,10 +1409,10 @@ export function PerangkatGeneratorView({
     <div className="space-y-6">
       <div className="no-print">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Perangkat Ajar (CP, ATP, Prota, Promes, KKTP &amp; Cover)
+          Perangkat Ajar (Pekan Efektif, CP, ATP, TP, Prota, Promes, KKTP &amp; Cover)
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Susun perangkat tahunan lengkap, kelola tiap bagian secara mandiri, atau desain Cover Perangkat A4 siap jilid.
+          Mulai dari Rincian Pekan Efektif, susun CP → ATP → TP hingga KKTP secara berurutan, atau desain Cover Perangkat A4 siap jilid.
         </p>
       </div>
 
@@ -1346,14 +1420,15 @@ export function PerangkatGeneratorView({
       <div className="no-print flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit max-w-full">
         {(
           [
-            { id: 'semua', label: 'Semua Bagian' },
+            { id: 'pekan', label: 'Pekan Efektif' },
             { id: 'cp', label: 'CP' },
             { id: 'atp', label: 'ATP' },
+            { id: 'tp', label: 'TP' },
             { id: 'prota', label: 'Prota' },
             { id: 'promes', label: 'Promes' },
             { id: 'kktp', label: 'KKTP' },
-            { id: 'pekan', label: 'Pekan Efektif' },
             ...(coverConfig && onChangeCoverConfig ? [{ id: 'cover' as SectionTab, label: 'Cover Perangkat' }] : []),
+            { id: 'semua', label: 'Semua Bagian' },
           ] as Array<{ id: SectionTab; label: string }>
         ).map((t) => {
           const filled = t.id !== 'semua' && t.id !== 'cover' && hasSectionData(t.id);
@@ -1394,66 +1469,122 @@ export function PerangkatGeneratorView({
       {/* Compact Parameter Strip saat memilih CP / ATP / Prota / Promes / KKTP */}
       {isSingleGeneratable && (
         <div className="no-print bg-white border border-slate-200 rounded-lg p-4 sm:p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <label className="block">
-              <span className="text-xs font-medium text-slate-700">Kelas (Fase D)</span>
-              <select
-                value={kelas}
-                onChange={(e) => setKelas(e.target.value)}
-                className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-              >
-                <option value="7">Kelas 7</option>
-                <option value="8">Kelas 8</option>
-                <option value="9">Kelas 9</option>
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-xs font-medium text-slate-700">Beban Jam / Pekan</span>
-              <select
-                value={jpPerPekan}
-                onChange={(e) => {
-                  const val = Number(e.target.value) || 4;
-                  setJpPerPekan(val);
-                  if (data) {
-                    const total = (data.pekanEfektif || pekanEfektif).reduce((a, m) => a + getEffWeeks(m), 0) * val;
-                    setData({ ...data, jpPerPekan: val, totalJp: total });
-                  }
-                }}
-                className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md bg-white"
-              >
-                {[2, 3, 4, 5, 6].map((n) => (
-                  <option key={n} value={n}>
-                    {n} JP / pekan
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-xs font-medium text-slate-700">Fokus Topik (Opsional)</span>
-              <input
-                type="text"
-                value={fokusTopik}
-                onChange={(e) => setFokusTopik(e.target.value)}
-                placeholder="Misal: Recount, Narrative"
-                className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </label>
-            <div>
-              <span className="text-xs font-medium text-slate-700 block mb-1">
-                8 Dimensi Profil Lulusan
-              </span>
-              <ProfilLulusanDropdown
-                selected={selectedProfil}
-                onChange={setSelectedProfil}
-              />
+          {activeTab === 'cp' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <label className="block sm:col-span-4">
+                <span className="text-xs font-medium text-slate-700">Kelas (Fase D)</span>
+                <select
+                  value={kelas}
+                  onChange={(e) => setKelas(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="7">Kelas 7</option>
+                  <option value="8">Kelas 8</option>
+                  <option value="9">Kelas 9</option>
+                </select>
+              </label>
+              <div className="sm:col-span-8 rounded-md border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-950 leading-relaxed">
+                <span className="font-semibold">Acuan Resmi Pemerintah Terbaru:</span> Keputusan Kepala BSKAP Kemendikdasmen Nomor{' '}
+                <span className="font-mono font-semibold">046/H/KR/2025</span> tentang Capaian Pembelajaran Kurikulum Merdeka (Bahasa Inggris Fase D · SMP/MTs).
+              </div>
             </div>
-          </div>
+          ) : activeTab === 'atp' || activeTab === 'tp' ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <label className="block sm:col-span-4">
+                  <span className="text-xs font-medium text-slate-700">Kelas (Fase D)</span>
+                  <select
+                    value={kelas}
+                    onChange={(e) => setKelas(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="7">Kelas 7</option>
+                    <option value="8">Kelas 8</option>
+                    <option value="9">Kelas 9</option>
+                  </select>
+                </label>
+                <div className="sm:col-span-8 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="text-slate-800">
+                      Ganjil:{' '}
+                      <strong className="font-mono tabular-nums text-[#0f1f4b]">
+                        {calendarStats.jpGanjil} JP
+                      </strong>{' '}
+                      <span className="text-slate-500">({calendarStats.pGanjil} pe)</span>
+                    </span>
+                    <span className="text-slate-800">
+                      Genap:{' '}
+                      <strong className="font-mono tabular-nums text-[#0f1f4b]">
+                        {calendarStats.jpGenap} JP
+                      </strong>{' '}
+                      <span className="text-slate-500">({calendarStats.pGenap} pe)</span>
+                    </span>
+                    <span className="text-slate-800">
+                      Total:{' '}
+                      <strong className="font-mono tabular-nums text-emerald-700">
+                        {calendarStats.jpTotal} JP
+                      </strong>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('pekan')}
+                    className="text-[11px] font-semibold text-[#0f1f4b] hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Ubah di Pekan Efektif
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="text-xs font-medium text-slate-700">Kelas (Fase D)</span>
+                <select
+                  value={kelas}
+                  onChange={(e) => setKelas(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="7">Kelas 7</option>
+                  <option value="8">Kelas 8</option>
+                  <option value="9">Kelas 9</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-slate-700">Beban Jam / Pekan</span>
+                <select
+                  value={jpPerPekan}
+                  onChange={(e) => {
+                    const val = Number(e.target.value) || 4;
+                    setJpPerPekan(val);
+                    if (data) {
+                      const total = (data.pekanEfektif || pekanEfektif).reduce((a, m) => a + getEffWeeks(m), 0) * val;
+                      setData({ ...data, jpPerPekan: val, totalJp: total });
+                    }
+                  }}
+                  className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md bg-white"
+                >
+                  {[2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {n} JP / pekan
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
             <span className="text-xs text-slate-500">
-              {hasSectionData(activeTab)
-                ? `Menampilkan ${SECTION_FULL_LABELS[activeTab]}. Anda dapat menyusun ulang atau mengedit langsung pada lembar kerja.`
-                : `Target alokasi dari kalender: Ganjil ${calendarStats.jpGanjil} JP · Genap ${calendarStats.jpGenap} JP.`}
+              {activeTab === 'cp'
+                ? 'Menampilkan CP resmi Bahasa Inggris Fase D (BSKAP No. 046/H/KR/2025). Anda dapat mengedit langsung pada tabel.'
+                : activeTab === 'tp'
+                  ? hasSectionData('tp')
+                    ? 'TP merupakan turunan langsung dari ATP — setiap perubahan otomatis tersinkron dengan ATP, Prota, Promes, dan KKTP.'
+                    : 'TP diturunkan dari ATP. Susun ATP terlebih dahulu atau langsung generate TP/ATP.'
+                  : hasSectionData(activeTab)
+                    ? `Menampilkan ${SECTION_FULL_LABELS[activeTab]}. Anda dapat menyusun ulang atau mengedit langsung pada lembar kerja.`
+                    : `Target alokasi dari kalender: Ganjil ${calendarStats.jpGanjil} JP · Genap ${calendarStats.jpGenap} JP.`}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -1502,7 +1633,7 @@ export function PerangkatGeneratorView({
         onSubmit={handleGenerate}
         className="no-print bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-5"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <label className="block">
             <span className="text-xs font-medium text-slate-700">Kelas (Fase D)</span>
             <select
@@ -1537,40 +1668,15 @@ export function PerangkatGeneratorView({
             </select>
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-slate-700">Fokus Topik (Opsional)</span>
-            <input
-              type="text"
-              value={fokusTopik}
-              onChange={(e) => setFokusTopik(e.target.value)}
-              placeholder="Misal: Recount, Narrative, Procedure"
-              className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-            />
-          </label>
-          <label className="block">
             <span className="text-xs font-medium text-slate-700">Catatan Konteks Sekolah</span>
             <input
               type="text"
               value={catatanSekolah}
               onChange={(e) => setCatatanSekolah(e.target.value)}
-              placeholder="Kearifan lokal / proyek P5"
+              placeholder="Kearifan lokal / agenda sekolah"
               className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
             />
           </label>
-        </div>
-
-        <div className="max-w-lg">
-          <span className="text-xs font-medium text-slate-700 block mb-1">
-            8 Dimensi Profil Lulusan (Diprioritaskan pada ATP)
-          </span>
-          <ProfilLulusanDropdown
-            selected={selectedProfil}
-            onChange={setSelectedProfil}
-          />
-          {selectedProfil.length > 0 && (
-            <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-              {selectedProfil.join(' · ')}
-            </p>
-          )}
         </div>
 
         {/* Collapsible Kalender Pekan Efektif Editor */}
@@ -1843,7 +1949,11 @@ export function PerangkatGeneratorView({
                   <span className="w-32 shrink-0 text-slate-600">Tahun Ajaran</span>
                   <span className="font-mono tabular-nums">
                     : {profile.tahunAjaran}
-                    {activeTab !== 'pekan' ? ` · ${calendarStats.jpWeek} JP/pekan` : ''}
+                    {activeTab === 'atp' || activeTab === 'tp'
+                      ? ` · Ganjil ${calendarStats.jpGanjil} JP / Genap ${calendarStats.jpGenap} JP`
+                      : activeTab !== 'pekan' && activeTab !== 'cp'
+                        ? ` · ${calendarStats.jpWeek} JP/pekan`
+                        : ''}
                   </span>
                 </div>
               </div>
@@ -1984,7 +2094,7 @@ export function PerangkatGeneratorView({
               {/* CP */}
               {showSection('cp') && (activeTab === 'cp' || data.cp.length > 0) && (
                 <section>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                     <h3 className="text-sm font-bold text-slate-900 font-sans">
                       {activeTab === 'semua' ? 'B. ' : ''}Capaian Pembelajaran (CP) Bahasa Inggris Fase D
                     </h3>
@@ -1996,6 +2106,9 @@ export function PerangkatGeneratorView({
                       <Plus className="w-3 h-3" /> Elemen
                     </button>
                   </div>
+                  <p className="text-[11px] text-slate-600 font-sans mb-2">
+                    Sesuai Keputusan Kepala BSKAP Kemendikdasmen Nomor 046/H/KR/2025 (Kurikulum Merdeka · SMP/MTs/Program Paket B).
+                  </p>
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse border border-slate-400">
                       <thead>
@@ -2032,12 +2145,12 @@ export function PerangkatGeneratorView({
                 </section>
               )}
 
-              {/* ATP with professional JP dropdown & semester selector */}
+              {/* ATP with CP column (derived from CP), professional JP dropdown & semester selector */}
               {showSection('atp') && (activeTab === 'atp' || data.atp.length > 0) && (
                 <section>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                     <h3 className="text-sm font-bold text-slate-900 font-sans">
-                      {activeTab === 'semua' ? 'C. ' : ''}Alur Tujuan Pembelajaran (ATP) — Penentuan Jam per TP
+                      {activeTab === 'semua' ? 'C. ' : ''}Alur Tujuan Pembelajaran (ATP) — Turunan dari CP
                     </h3>
                     <div className="no-print flex items-center gap-2">
                       <button
@@ -2056,17 +2169,20 @@ export function PerangkatGeneratorView({
                       </button>
                     </div>
                   </div>
+                  <p className="text-[11px] text-slate-600 font-sans mb-2">
+                    Kolom CP otomatis diturunkan dari Capaian Pembelajaran (BSKAP No. 046/H/KR/2025) sesuai elemen dan dapat diedit langsung.
+                  </p>
                   <div className="overflow-x-auto">
-                    <table className="w-full border-collapse border border-slate-400 text-[12px]">
+                    <table className="w-full border-collapse border border-slate-400 text-[11.5px]">
                       <thead>
                         <tr className="bg-slate-100 font-sans text-xs">
-                          <th className="border border-slate-400 px-2 py-2 text-center w-24">Semester</th>
+                          <th className="border border-slate-400 px-2 py-2 text-center w-20">Semester</th>
                           <th className="border border-slate-400 px-2 py-2 text-left w-14">Kode</th>
-                          <th className="border border-slate-400 px-2 py-2 text-left w-28">Elemen</th>
+                          <th className="border border-slate-400 px-2 py-2 text-left w-24">Elemen</th>
+                          <th className="border border-slate-400 px-2 py-2 text-left w-48">CP (Turunan)</th>
                           <th className="border border-slate-400 px-2 py-2 text-left">Tujuan Pembelajaran</th>
                           <th className="border border-slate-400 px-2 py-2 text-left w-36">Materi Pokok</th>
-                          <th className="border border-slate-400 px-2 py-2 text-left w-40">Profil Lulusan</th>
-                          <th className="border border-slate-400 px-2 py-2 text-center w-24">Alokasi JP</th>
+                          <th className="border border-slate-400 px-2 py-2 text-center w-20">Alokasi JP</th>
                           <th className="no-print border border-slate-400 px-1 py-2 w-8" />
                         </tr>
                       </thead>
@@ -2075,13 +2191,14 @@ export function PerangkatGeneratorView({
                           const jpChoices = JP_DROPDOWN_OPTIONS.includes(Number(a.jp))
                             ? JP_DROPDOWN_OPTIONS
                             : [...JP_DROPDOWN_OPTIONS, Number(a.jp) || 4].sort((x, y) => x - y);
+                          const cpText = a.capaianPembelajaran || resolveCpForElemen(a.elemen, data.cp);
                           return (
                             <tr key={idx}>
                               <td className="border border-slate-400 px-1.5 py-1.5 align-top text-center font-sans">
                                 <select
                                   value={a.semester}
                                   onChange={(e) => updateAtp(idx, 'semester', e.target.value as 'Ganjil' | 'Genap')}
-                                  className="w-full px-1.5 py-1 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#0f1f4b]"
+                                  className="w-full px-1 py-1 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#0f1f4b]"
                                 >
                                   <option value="Ganjil">Ganjil</option>
                                   <option value="Genap">Genap</option>
@@ -2093,30 +2210,21 @@ export function PerangkatGeneratorView({
                               <td className="border border-slate-400 px-2 py-1.5 align-top">
                                 <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(idx, 'elemen', e.currentTarget.textContent || '')} className="doc-editable">{a.elemen}</div>
                               </td>
+                              <td className="border border-slate-400 px-2 py-1.5 align-top text-[10.5px] leading-snug text-slate-700 bg-slate-50/60">
+                                <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(idx, 'capaianPembelajaran', e.currentTarget.textContent || '')} className="doc-editable">{cpText}</div>
+                              </td>
                               <td className="border border-slate-400 px-2 py-1.5 align-top">
                                 <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(idx, 'tujuanPembelajaran', e.currentTarget.textContent || '')} className="doc-editable">{a.tujuanPembelajaran}</div>
                               </td>
                               <td className="border border-slate-400 px-2 py-1.5 align-top">
                                 <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(idx, 'materiPokok', e.currentTarget.textContent || '')} className="doc-editable">{a.materiPokok}</div>
                               </td>
-                              <td className="border border-slate-400 px-1.5 py-1.5 align-top">
-                                <div className="no-print">
-                                  <ProfilLulusanDropdown
-                                    compact
-                                    align="right"
-                                    selected={parseProfilString(a.profilPelajar)}
-                                    onChange={(next) => updateAtp(idx, 'profilPelajar', next.join(', '))}
-                                    placeholder="Pilih profil..."
-                                  />
-                                </div>
-                                <span className="print-only text-[11px] leading-snug">{a.profilPelajar}</span>
-                              </td>
                               <td className="border border-slate-400 px-1.5 py-1.5 text-center align-top font-sans">
                                 <select
                                   aria-label={`Alokasi JP ${a.kode}`}
                                   value={a.jp}
                                   onChange={(e) => updateAtp(idx, 'jp', Number(e.target.value))}
-                                  className="no-print w-full px-2 py-1 text-xs font-mono font-semibold tabular-nums border border-slate-300 rounded bg-amber-50/60 text-[#0f1f4b] focus:outline-none focus:ring-1 focus:ring-[#0f1f4b] cursor-pointer"
+                                  className="no-print w-full px-1.5 py-1 text-xs font-mono font-semibold tabular-nums border border-slate-300 rounded bg-amber-50/60 text-[#0f1f4b] focus:outline-none focus:ring-1 focus:ring-[#0f1f4b] cursor-pointer"
                                 >
                                   {jpChoices.map((n) => (
                                     <option key={n} value={n}>
@@ -2164,9 +2272,130 @@ export function PerangkatGeneratorView({
                       </strong>
                     </span>
                     <span className="text-slate-500">
-                      Mengubah JP atau semester pada ATP otomatis menyinkronkan tabel Prota &amp; target Promes.
+                      Mengubah JP, semester, atau rumusan TP otomatis menyinkronkan tab TP, Prota &amp; Promes.
                     </span>
                   </div>
+                </section>
+              )}
+
+              {/* TP — Tujuan Pembelajaran (Turunan langsung dari ATP) */}
+              {showSection('tp') && (activeTab === 'tp' || data.atp.length > 0) && (
+                <section className={`space-y-6 ${activeTab === 'semua' ? 'print-page-break' : ''}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 font-sans">
+                        {activeTab === 'semua' ? 'D. ' : ''}Tujuan Pembelajaran (TP) — Turunan dari ATP
+                      </h3>
+                      <p className="text-[11px] text-slate-600 font-sans mt-0.5">
+                        Daftar TP tersinkron otomatis dari ATP beserta elemen, indikator ketercapaian (IKTP), materi pokok, dan alokasi JP.
+                      </p>
+                    </div>
+                    <div className="no-print flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => addAtpRow('Ganjil')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer font-sans"
+                      >
+                        <Plus className="w-3 h-3" /> TP Ganjil
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addAtpRow('Genap')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer font-sans"
+                      >
+                        <Plus className="w-3 h-3" /> TP Genap
+                      </button>
+                    </div>
+                  </div>
+
+                  {(['Ganjil', 'Genap'] as const).map((sem, sIdx) => {
+                    const semRows = data.atp
+                      .map((item, rawIndex) => ({ item, rawIndex }))
+                      .filter(({ item }) => item.semester === sem);
+                    const sumJp = semRows.reduce((acc, r) => acc + (Number(r.item.jp) || 0), 0);
+                    const targetJpSem = sem === 'Ganjil' ? calendarStats.jpGanjil : calendarStats.jpGenap;
+                    return (
+                      <div key={sem} className="border border-slate-400 rounded-sm overflow-hidden">
+                        <div className="px-3.5 py-2 bg-[#0f1f4b] text-white font-sans flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold tracking-wide">
+                            {sIdx + 1}. Tujuan Pembelajaran Semester {sem}
+                          </span>
+                          <span className="text-[11px] font-mono tabular-nums text-amber-200">
+                            {semRows.length} TP · {sumJp} / {targetJpSem} JP
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse text-[11.5px]">
+                            <thead>
+                              <tr className="bg-slate-100 font-sans text-xs">
+                                <th className="border-b border-r border-slate-400 px-2 py-2 text-center w-16">Kode TP</th>
+                                <th className="border-b border-r border-slate-400 px-2 py-2 text-left w-28">Elemen</th>
+                                <th className="border-b border-r border-slate-400 px-2.5 py-2 text-left">Rumusan Tujuan Pembelajaran (TP)</th>
+                                <th className="border-b border-r border-slate-400 px-2.5 py-2 text-left w-52">Indikator Ketercapaian (IKTP)</th>
+                                <th className="border-b border-r border-slate-400 px-2 py-2 text-left w-32">Materi Pokok</th>
+                                <th className="border-b border-r border-slate-400 px-2 py-2 text-center w-16">JP</th>
+                                <th className="no-print border-b border-slate-400 px-1 py-2 w-8" />
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {semRows.length === 0 ? (
+                                <tr>
+                                  <td colSpan={7} className="px-3 py-4 text-center text-xs text-slate-500 font-sans">
+                                    Belum ada TP untuk Semester {sem}. Klik &ldquo;+ TP {sem}&rdquo; di atas.
+                                  </td>
+                                </tr>
+                              ) : (
+                                semRows.map(({ item, rawIndex }) => (
+                                  <tr key={`${sem}-${rawIndex}`}>
+                                    <td className="border-b border-r border-slate-300 px-2 py-1.5 font-mono text-xs font-semibold text-center align-top">
+                                      <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(rawIndex, 'kode', e.currentTarget.textContent || '')} className="doc-editable">{item.kode}</div>
+                                    </td>
+                                    <td className="border-b border-r border-slate-300 px-2 py-1.5 align-top text-[11px]">
+                                      <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(rawIndex, 'elemen', e.currentTarget.textContent || '')} className="doc-editable font-medium text-slate-800">{item.elemen}</div>
+                                    </td>
+                                    <td className="border-b border-r border-slate-300 px-2.5 py-1.5 align-top">
+                                      <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(rawIndex, 'tujuanPembelajaran', e.currentTarget.textContent || '')} className="doc-editable">{item.tujuanPembelajaran}</div>
+                                    </td>
+                                    <td className="border-b border-r border-slate-300 px-2.5 py-1.5 align-top text-[11px] text-slate-700">
+                                      <div
+                                        contentEditable
+                                        suppressContentEditableWarning
+                                        onBlur={(e) => updateAtp(rawIndex, 'indikatorTp', e.currentTarget.textContent || '')}
+                                        className="doc-editable"
+                                      >
+                                        {item.indikatorTp || ''}
+                                      </div>
+                                      {!item.indikatorTp && (
+                                        <span className="no-print text-[10px] italic text-slate-400">
+                                          Klik untuk menulis indikator...
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="border-b border-r border-slate-300 px-2 py-1.5 align-top text-[11px]">
+                                      <div contentEditable suppressContentEditableWarning onBlur={(e) => updateAtp(rawIndex, 'materiPokok', e.currentTarget.textContent || '')} className="doc-editable">{item.materiPokok}</div>
+                                    </td>
+                                    <td className="border-b border-r border-slate-300 px-2 py-1.5 text-center font-mono font-semibold tabular-nums align-top">
+                                      {item.jp} JP
+                                    </td>
+                                    <td className="no-print border-b border-slate-300 px-1 py-1.5 text-center align-top">
+                                      <button
+                                        type="button"
+                                        onClick={() => removeAtpRow(rawIndex)}
+                                        title="Hapus TP"
+                                        className="text-slate-400 hover:text-red-600 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </section>
               )}
 
@@ -2175,7 +2404,7 @@ export function PerangkatGeneratorView({
                 <section className={`space-y-7 ${activeTab === 'semua' ? 'print-page-break' : ''}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-slate-900 font-sans">
-                      {activeTab === 'semua' ? 'D. ' : ''}Program Tahunan (Prota)
+                      {activeTab === 'semua' ? 'E. ' : ''}Program Tahunan (Prota)
                     </h3>
                     <div className="no-print flex items-center gap-2">
                       <button
@@ -2387,7 +2616,7 @@ export function PerangkatGeneratorView({
                 <section className={`space-y-6 ${activeTab === 'semua' ? 'print-page-break' : ''}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-slate-900 font-sans">
-                      {activeTab === 'semua' ? 'E. ' : ''}Program Semester Rinci (Promes — Matriks Mingguan 1–5 per Bulan)
+                      {activeTab === 'semua' ? 'F. ' : ''}Program Semester Rinci (Promes — Matriks Mingguan 1–5 per Bulan)
                     </h3>
                     <div className="no-print flex items-center gap-1 p-0.5 bg-slate-100 rounded border border-slate-200 font-sans">
                       {(['Semua', 'Ganjil', 'Genap'] as const).map((s) => (
@@ -2418,7 +2647,7 @@ export function PerangkatGeneratorView({
                 <section className={activeTab === 'semua' ? 'print-page-break' : ''}>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <h3 className="text-sm font-bold text-slate-900 font-sans">
-                      {activeTab === 'semua' ? 'F. ' : ''}Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)
+                      {activeTab === 'semua' ? 'G. ' : ''}Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)
                     </h3>
                     <div className="no-print flex items-center gap-2">
                       <button
