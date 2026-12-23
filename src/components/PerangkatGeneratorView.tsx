@@ -12,6 +12,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type {
+  CoverConfig,
   PekanEfektifBulan,
   PerangkatATP,
   PerangkatCP,
@@ -24,6 +25,7 @@ import type {
 } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
 import { DocActionBar } from './DocActionBar';
+import { CoverGeneratorView } from './CoverGeneratorView';
 import { InlinePromptPanel } from './InlinePromptPanel';
 import { buildPerangkatPrompt } from '../utils/promptBuilder';
 import { copyPlainText, exportHtmlToWord, exportRowsToCsv, printElementDocument } from '../utils/exporters';
@@ -185,14 +187,22 @@ function summarizeSections(d: PerangkatData): string {
 
 interface PerangkatGeneratorViewProps {
   profile: SchoolProfile;
+  coverConfig?: CoverConfig;
+  onChangeCoverConfig?: (next: CoverConfig) => void;
+  onForceSave?: () => void;
+  initialTab?: SectionTab;
   initialDoc?: SavedDocument | null;
   onSaveDocument: (doc: SavedDocument) => void;
 }
 
-type SectionTab = 'semua' | 'pekan' | 'cp' | 'atp' | 'prota' | 'promes' | 'kktp';
+type SectionTab = 'semua' | 'cover' | 'pekan' | 'cp' | 'atp' | 'prota' | 'promes' | 'kktp';
 
 export function PerangkatGeneratorView({
   profile,
+  coverConfig,
+  onChangeCoverConfig,
+  onForceSave,
+  initialTab,
   initialDoc,
   onSaveDocument,
 }: PerangkatGeneratorViewProps) {
@@ -214,15 +224,19 @@ export function PerangkatGeneratorView({
   const [error, setError] = useState('');
   const [data, setData] = useState<PerangkatData | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<SectionTab>('semua');
+  const [activeTab, setActiveTab] = useState<SectionTab>(initialTab || 'semua');
   const [promesSemesterView, setPromesSemesterView] = useState<'Semua' | 'Ganjil' | 'Genap'>('Semua');
   const [savedMsg, setSavedMsg] = useState('');
   const [showPromptPanel, setShowPromptPanel] = useState(false);
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
   const docSheetRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
+
   const promptFocusLabel =
-    activeTab === 'semua'
+    activeTab === 'semua' || activeTab === 'cover'
       ? 'CP, ATP, Prota, Promes, Rincian Pekan Efektif & KKTP'
       : activeTab === 'pekan'
         ? 'Rincian Pekan Efektif'
@@ -967,7 +981,7 @@ export function PerangkatGeneratorView({
       <table style="margin-top:8px;margin-bottom:14px;font-size:9.5pt;">
         <tbody>
           <tr><td style="width:22%;border:none;padding:2px 4px;"><strong>Nama Guru</strong></td><td style="width:30%;border:none;padding:2px 4px;">: ${escapeHtml(profile.namaGuru || '-')}</td><td style="width:20%;border:none;padding:2px 4px;"><strong>Satuan Pendidikan</strong></td><td style="border:none;padding:2px 4px;">: ${escapeHtml(profile.namaSekolah || '-')}</td></tr>
-          <tr><td style="border:none;padding:2px 4px;"><strong>NIP / NUPTK</strong></td><td style="border:none;padding:2px 4px;">: ${escapeHtml(profile.nipGuru || '-')}</td><td style="border:none;padding:2px 4px;"><strong>Kelas / Fase</strong></td><td style="border:none;padding:2px 4px;">: Kelas ${escapeHtml(d.kelas)} / Fase D</td></tr>
+          <tr><td style="border:none;padding:2px 4px;"><strong>NIP</strong></td><td style="border:none;padding:2px 4px;">: ${escapeHtml(profile.nipGuru || '-')}</td><td style="border:none;padding:2px 4px;"><strong>Kelas / Fase</strong></td><td style="border:none;padding:2px 4px;">: Kelas ${escapeHtml(d.kelas)} / Fase D</td></tr>
           <tr><td style="border:none;padding:2px 4px;"><strong>Mata Pelajaran</strong></td><td style="border:none;padding:2px 4px;">: Bahasa Inggris</td><td style="border:none;padding:2px 4px;"><strong>Tahun Ajaran</strong></td><td style="border:none;padding:2px 4px;">: ${escapeHtml(profile.tahunAjaran)}${activeTab !== 'pekan' ? ` (${jpW} JP/pekan)` : ''}</td></tr>
         </tbody>
       </table>
@@ -1321,10 +1335,10 @@ export function PerangkatGeneratorView({
     <div className="space-y-6">
       <div className="no-print">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Generator Perangkat Ajar (CP, ATP, Prota, Promes & KKTP)
+          Perangkat Ajar (CP, ATP, Prota, Promes, KKTP &amp; Cover)
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Susun sekaligus 1 tahun penuh atau pilih langsung bagian CP, ATP, Prota, Promes, dan KKTP masing-masing secara mandiri.
+          Susun perangkat tahunan lengkap, kelola tiap bagian secara mandiri, atau desain Cover Perangkat A4 siap jilid.
         </p>
       </div>
 
@@ -1332,16 +1346,17 @@ export function PerangkatGeneratorView({
       <div className="no-print flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit max-w-full">
         {(
           [
-            { id: 'semua', label: 'Semua Bagian (1 Tahun)' },
-            { id: 'pekan', label: 'Pekan Efektif' },
+            { id: 'semua', label: 'Semua Bagian' },
             { id: 'cp', label: 'CP' },
             { id: 'atp', label: 'ATP' },
             { id: 'prota', label: 'Prota' },
             { id: 'promes', label: 'Promes' },
             { id: 'kktp', label: 'KKTP' },
+            { id: 'pekan', label: 'Pekan Efektif' },
+            ...(coverConfig && onChangeCoverConfig ? [{ id: 'cover' as SectionTab, label: 'Cover Perangkat' }] : []),
           ] as Array<{ id: SectionTab; label: string }>
         ).map((t) => {
-          const filled = t.id !== 'semua' && hasSectionData(t.id);
+          const filled = t.id !== 'semua' && t.id !== 'cover' && hasSectionData(t.id);
           return (
             <button
               key={t.id}
@@ -1365,6 +1380,16 @@ export function PerangkatGeneratorView({
           );
         })}
       </div>
+
+      {activeTab === 'cover' && coverConfig && onChangeCoverConfig && (
+        <CoverGeneratorView
+          embedded
+          profile={profile}
+          config={coverConfig}
+          onChange={onChangeCoverConfig}
+          onForceSave={onForceSave}
+        />
+      )}
 
       {/* Compact Parameter Strip saat memilih CP / ATP / Prota / Promes / KKTP */}
       {isSingleGeneratable && (
@@ -1712,6 +1737,7 @@ export function PerangkatGeneratorView({
       </form>
       )}
 
+      {activeTab !== 'cover' && (
       <InlinePromptPanel
         open={showPromptPanel}
         title={`Prompt Gemini — ${activeTab === 'semua' ? 'Perangkat Ajar Lengkap (CP, ATP, Prota, Promes, KKTP)' : promptFocusLabel}`}
@@ -1741,6 +1767,7 @@ export function PerangkatGeneratorView({
           });
         }}
       />
+      )}
 
       {/* Output Document */}
       {shouldRenderDocumentSheet && data && (
@@ -1801,7 +1828,7 @@ export function PerangkatGeneratorView({
                   <span className="font-semibold text-slate-950">: {profile.namaSekolah || '-'}</span>
                 </div>
                 <div className="flex gap-2">
-                  <span className="w-32 shrink-0 text-slate-600">NIP / NUPTK</span>
+                  <span className="w-32 shrink-0 text-slate-600">NIP</span>
                   <span className="font-mono tabular-nums">: {profile.nipGuru || '-'}</span>
                 </div>
                 <div className="flex gap-2">

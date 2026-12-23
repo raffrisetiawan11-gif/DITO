@@ -95,7 +95,7 @@ export function SignatureBlock({ profile }: { profile: SchoolProfile }) {
         <div>Guru Mata Pelajaran Bahasa Inggris</div>
         <div className="h-16" />
         <div className="font-bold underline">{profile.namaGuru || '..............................'}</div>
-        <div className="font-mono text-xs tabular-nums mt-0.5">NIP/NUPTK. {profile.nipGuru || '-'}</div>
+        <div className="font-mono text-xs tabular-nums mt-0.5">NIP. {profile.nipGuru || '-'}</div>
       </div>
     </div>
   );

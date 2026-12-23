@@ -115,7 +115,6 @@ export function ArchiveView({
             { id: 'modul', label: 'Modul Ajar' },
             { id: 'lkpd', label: 'LKPD' },
             { id: 'soal', label: 'Soal' },
-            { id: 'vocab', label: 'Vocab' },
             { id: 'prompt', label: 'Prompt' },
             { id: 'game', label: 'Game' },
           ].map((f) => (

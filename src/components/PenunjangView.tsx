@@ -512,7 +512,7 @@ export function PenunjangView({
                     <span>: {vocabData.topik}</span>
                   </div>
                   <div className="flex gap-2">
-                    <span className="w-28 shrink-0 text-slate-600">NIP / NUPTK</span>
+                    <span className="w-28 shrink-0 text-slate-600">NIP</span>
                     <span className="font-mono tabular-nums">: {profile.nipGuru || '-'}</span>
                   </div>
                   <div className="flex gap-2">

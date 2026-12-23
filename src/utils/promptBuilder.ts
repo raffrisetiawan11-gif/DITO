@@ -8,7 +8,7 @@ function buildIdentityBlock(profile?: SchoolProfile): string[] {
     ...(profile.alamat ? [`- Alamat Sekolah: ${profile.alamat}`] : []),
     '- Mata Pelajaran: Bahasa Inggris',
     `- Tahun Ajaran: ${profile.tahunAjaran || '-'}`,
-    `- Nama Guru Penyusun: ${profile.namaGuru || '[Nama Guru]'}${profile.nipGuru ? ` (NIP/NUPTK: ${profile.nipGuru})` : ''}`,
+    `- Nama Guru Penyusun: ${profile.namaGuru || '[Nama Guru]'}${profile.nipGuru ? ` (NIP: ${profile.nipGuru})` : ''}`,
     `- Kepala Sekolah: ${profile.namaKepsek || '[Nama Kepala Sekolah]'}${profile.nipKepsek ? ` (NIP: ${profile.nipKepsek})` : ''}`,
     `- Tempat & Tanggal Pengesahan: ${profile.kotaTtd || 'Kota'}, ${profile.tanggalTtd || '[Tanggal]'}`,
   ];
@@ -21,7 +21,7 @@ function buildSignatureInstruction(profile?: SchoolProfile): string[] {
     '',
     'Blok Tanda Tangan / Pengesahan di bagian paling akhir dokumen:',
     `- Kolom Kiri: Mengetahui, Kepala ${profile.namaSekolah || 'Sekolah'} — ${profile.namaKepsek || '..............................'} (NIP. ${profile.nipKepsek || '-'})`,
-    `- Kolom Kanan: ${profile.kotaTtd || 'Kota'}, ${profile.tanggalTtd || '[Tanggal]'} — Guru Mata Pelajaran Bahasa Inggris — ${profile.namaGuru || '..............................'} (NIP/NUPTK. ${profile.nipGuru || '-'})`,
+    `- Kolom Kanan: ${profile.kotaTtd || 'Kota'}, ${profile.tanggalTtd || '[Tanggal]'} — Guru Mata Pelajaran Bahasa Inggris — ${profile.namaGuru || '..............................'} (NIP. ${profile.nipGuru || '-'})`,
   ];
 }
 
@@ -184,7 +184,7 @@ export function buildModulPrompt(input: ModulPromptInput): string {
     'II. DESAIN PEMBELAJARAN (Capaian Pembelajaran Fase D, Lintas Disiplin Ilmu' + (input.integrasiSsk ? ' + Integrasi SSK' : '') + ', Tujuan Pembelajaran, Pemahaman Bermakna, Pertanyaan Pemantik, Praktik Pedagogis [Pendekatan & Model], Kemitraan Pembelajaran, Lingkungan Pembelajaran, Pemanfaatan Digital/Sarana Media, serta LKPD yang Digunakan)',
     `III. PENGALAMAN BELAJAR (${input.jumlahPertemuan} pertemuan terpisah: Judul, Materi Pertemuan, LKPD, Awal/Pendahuluan, Tabel Kegiatan Inti [Tahap & Alokasi | Aktivitas Guru | Aktivitas Siswa] dengan alur Memahami–Mengaplikasi–Merefleksi berprinsip Berkesadaran/Bermakna/Menggembirakan atau sintaks STEM, dan Penutup)`,
     `IV. ASESMEN PEMBELAJARAN (Asesmen pada Awal/Diagnostik, Asesmen pada Proses/Formatif, Asesmen pada Akhir/Sumatif, Tabel Rubrik Analitik ${input.rubrikSkill || 'Writing'} Skor 4–1 lengkap bobot %, serta Program Remedial & Pengayaan)`,
-    'V. PENGESAHAN (Tanda tangan dua kolom: kiri "Mengetahui, Kepala Sekolah" + NIP; kanan "Kota, Tanggal / Guru Mata Pelajaran Bahasa Inggris" + NIP/NUPTK)',
+    'V. PENGESAHAN (Tanda tangan dua kolom: kiri "Mengetahui, Kepala Sekolah" + NIP; kanan "Kota, Tanggal / Guru Mata Pelajaran Bahasa Inggris" + NIP)',
     ...buildSignatureInstruction(input.profile),
     ...(input.catatanTambahan?.trim() ? ['', `Catatan / Instruksi Tambahan Guru:\n${input.catatanTambahan.trim()}`] : []),
     ...buildExportReadyInstruction(`Modul_Ajar_${input.genre || 'Bahasa_Inggris'}`, input.kelas, 'portrait'),
@@ -356,7 +356,5 @@ export const PROMPT_TYPE_META: Array<{
   { id: 'soal', label: 'Soal & Kisi-Kisi', desc: 'PG, Esai, HOTS, stimulus teks, kunci & penskoran', color: 'from-cyan-500 to-sky-600' },
   { id: 'lkpd', label: 'Materi & LKPD', desc: 'Kosakata, grammar, bacaan & lembar kerja interaktif', color: 'from-orange-500 to-amber-500' },
   { id: 'perangkat', label: 'Perangkat Tahunan', desc: 'CP, ATP, Prota, Promes, Pekan Efektif & KKTP', color: 'from-emerald-500 to-teal-600' },
-  { id: 'vocab', label: 'Vocab & Grammar', desc: 'Daftar kosakata CEFR, kolokasi & contoh kalimat', color: 'from-yellow-400 to-amber-500' },
-  { id: 'rubrik', label: 'Rubrik & Feedback', desc: 'Rubrik analitik Speaking/Writing & komentar siswa', color: 'from-rose-500 to-pink-600' },
   { id: 'editing', label: 'Revisi / Edit Draf', desc: 'Sempurnakan hasil generate lama sesuai kebutuhan', color: 'from-fuchsia-500 to-purple-600' },
 ];

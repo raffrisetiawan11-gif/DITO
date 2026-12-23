@@ -1,11 +1,9 @@
 import React, { useRef } from 'react';
 import {
-  BookMarked,
   Table2,
   BookOpen,
   ClipboardList,
   BarChart3,
-  Award,
   Building2,
   ArrowRight,
   Download,
@@ -74,18 +72,9 @@ export function DashboardView({
     ctaColor: string;
   }> = [
     {
-      id: 'cover',
-      title: 'Cover Perangkat Ajar',
-      desc: 'Desain sampul A4 siap jilid lengkap logo & identitas sekolah.',
-      icon: BookMarked,
-      iconBg: 'bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-sm',
-      hoverBorder: 'hover:border-rose-300',
-      ctaColor: 'text-rose-700',
-    },
-    {
       id: 'perangkat',
-      title: 'CP, ATP, Prota, Promes & KKTP',
-      desc: 'Susun perangkat tahunan & semester terstruktur untuk Kelas 7–9.',
+      title: 'CP, ATP, Prota, Cover & KKTP',
+      desc: 'Susun perangkat tahunan, semester, serta desain cover A4 siap jilid untuk Kelas 7–9.',
       icon: Table2,
       iconBg: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm',
       hoverBorder: 'hover:border-emerald-300',
@@ -93,8 +82,8 @@ export function DashboardView({
     },
     {
       id: 'modul',
-      title: 'Modul Ajar, Materi & LKPD',
-      desc: 'Susun modul ajar, materi, LKPD, salin/tampilkan prompt Gemini, dan edit sebelum cetak.',
+      title: 'Modul Ajar',
+      desc: 'Buat Modul Ajar ringkas sesuai kerangka terbaru, lengkap prompt Gemini & tanda tangan.',
       icon: BookOpen,
       iconBg: 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm',
       hoverBorder: 'hover:border-indigo-300',
@@ -102,8 +91,8 @@ export function DashboardView({
     },
     {
       id: 'soal',
-      title: 'Soal & Kisi-Kisi',
-      desc: 'Kisi-kisi selaras, naskah stimulus Inggris, kunci & penskoran.',
+      title: 'Soal, Kisi-Kisi & LKPD',
+      desc: 'Buat paket soal, LKPD, serta lembar siswa siap cetak tanpa kunci jawaban.',
       icon: ClipboardList,
       iconBg: 'bg-gradient-to-br from-cyan-500 to-sky-600 text-white shadow-sm',
       hoverBorder: 'hover:border-cyan-300',
@@ -117,15 +106,6 @@ export function DashboardView({
       iconBg: 'bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm',
       hoverBorder: 'hover:border-teal-300',
       ctaColor: 'text-teal-700',
-    },
-    {
-      id: 'penunjang',
-      title: 'Rubrik & Vocab Bank',
-      desc: 'Kalkulator rubrik Speaking/Writing dan bank kosakata tingkat SMP.',
-      icon: Award,
-      iconBg: 'bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-900 shadow-sm',
-      hoverBorder: 'hover:border-amber-300',
-      ctaColor: 'text-amber-700',
     },
     {
       id: 'game',

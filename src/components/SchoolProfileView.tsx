@@ -252,7 +252,7 @@ export function SchoolProfileView({
                 />
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-slate-700">NIP / NUPTK Guru</span>
+                <span className="text-xs font-medium text-slate-700">NIP Guru</span>
                 <input
                   type="text"
                   value={profile.nipGuru}

@@ -21,12 +21,10 @@ import { downloadJsonFile } from './utils/exporters';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
 import { SchoolProfileView } from './components/SchoolProfileView';
-import { CoverGeneratorView } from './components/CoverGeneratorView';
 import { PerangkatGeneratorView } from './components/PerangkatGeneratorView';
 import { ModulAjarView } from './components/ModulAjarView';
 import { SoalGeneratorView } from './components/SoalGeneratorView';
 import { ItemAnalysisView } from './components/ItemAnalysisView';
-import { PenunjangView } from './components/PenunjangView';
 import { ArchiveView } from './components/ArchiveView';
 import { LoginView } from './components/LoginView';
 import { WelcomeMascotOverlay } from './components/WelcomeMascotOverlay';
@@ -82,15 +80,15 @@ function buildDefaultProfileForTeacher(teacher?: TeacherAccount | null): SchoolP
 const ROUTE_TITLES: Record<NavRoute, string> = {
   dashboard: 'Beranda',
   profil: 'Profil & Kop Surat',
-  cover: 'Cover Perangkat Ajar',
-  perangkat: 'CP, ATP, Prota, Promes & KKTP',
-  modul: 'Modul Ajar, Materi & LKPD',
-  lkpd: 'Modul Ajar, Materi & LKPD',
-  soal: 'Soal & Kisi-Kisi',
+  cover: 'CP, ATP, Prota, Cover & KKTP',
+  perangkat: 'CP, ATP, Prota, Cover & KKTP',
+  modul: 'Modul Ajar',
+  lkpd: 'Soal, Kisi-Kisi & LKPD',
+  soal: 'Soal, Kisi-Kisi & LKPD',
   analisis: 'Analisis Butir Soal & Nilai',
-  penunjang: 'Rubrik & Vocabulary Bank',
+  penunjang: 'Beranda',
   arsip: 'Arsip Dokumen & Backup',
-  prompt: 'Modul Ajar, Materi & LKPD',
+  prompt: 'Modul Ajar',
   game: 'Interactive Game Builder',
   'master-data': 'Master Data Guru (Admin)',
 };
@@ -456,9 +454,18 @@ export default function App() {
   const handleOpenDocument = (doc: SavedDocument) => {
     setActiveDoc(doc);
     if (doc.category === 'vocab') {
-      setRoute('penunjang');
-    } else if (doc.category === 'lkpd' || doc.category === 'prompt') {
-      setRoute('modul');
+      setRoute('arsip');
+    } else if (doc.category === 'lkpd') {
+      setRoute('lkpd');
+    } else if (doc.category === 'prompt') {
+      const promptJenis = (doc.data as { jenis?: string } | undefined)?.jenis;
+      if (promptJenis === 'soal' || promptJenis === 'lkpd') {
+        setRoute('soal');
+      } else if (promptJenis === 'perangkat') {
+        setRoute('perangkat');
+      } else {
+        setRoute('modul');
+      }
     } else {
       setRoute(doc.category);
     }
@@ -1066,18 +1073,13 @@ export default function App() {
             />
           )}
 
-          {route === 'cover' && (
-            <CoverGeneratorView
-              profile={profile}
-              config={coverConfig}
-              onChange={setCoverConfig}
-              onForceSave={handleManualSaveAll}
-            />
-          )}
-
-          {route === 'perangkat' && (
+          {(route === 'perangkat' || route === 'cover') && (
             <PerangkatGeneratorView
               profile={profile}
+              coverConfig={coverConfig}
+              onChangeCoverConfig={setCoverConfig}
+              onForceSave={handleManualSaveAll}
+              initialTab={route === 'cover' ? 'cover' : undefined}
               initialDoc={activeDoc?.category === 'perangkat' ? activeDoc : null}
               onSaveDocument={handleSaveDocument}
             />
@@ -1088,19 +1090,25 @@ export default function App() {
               profile={profile}
               documents={documents}
               initialDoc={
-                activeDoc && (activeDoc.category === 'modul' || activeDoc.category === 'lkpd' || activeDoc.category === 'prompt')
+                activeDoc && (activeDoc.category === 'modul' || activeDoc.category === 'prompt')
                   ? activeDoc
                   : null
               }
               onSaveDocument={handleSaveDocument}
+              onOpenLkpd={() => handleNavigate('lkpd')}
             />
           )}
 
-          {route === 'soal' && (
+          {(route === 'soal' || route === 'lkpd') && (
             <SoalGeneratorView
               profile={profile}
               documents={documents}
-              initialDoc={activeDoc?.category === 'soal' ? activeDoc : null}
+              initialMainTab={route === 'lkpd' ? 'lkpd' : undefined}
+              initialDoc={
+                activeDoc && (activeDoc.category === 'soal' || activeDoc.category === 'lkpd')
+                  ? activeDoc
+                  : null
+              }
               onSaveDocument={handleSaveDocument}
             />
           )}
@@ -1111,16 +1119,6 @@ export default function App() {
               dataset={analysisDataset}
               onChange={setAnalysisDataset}
               onForceSave={handleManualSaveAll}
-            />
-          )}
-
-          {route === 'penunjang' && (
-            <PenunjangView
-              profile={profile}
-              records={rubricRecords}
-              onChangeRecords={setRubricRecords}
-              initialVocabDoc={activeDoc?.category === 'vocab' ? activeDoc : null}
-              onSaveDocument={handleSaveDocument}
             />
           )}
 

@@ -732,7 +732,7 @@ export function ItemAnalysisView({ profile, dataset, onChange, onForceSave }: It
         <div className="mb-4 border-t border-b border-slate-300 py-2 font-sans text-[11px] text-slate-800 grid grid-cols-2 gap-x-8 gap-y-0.5">
           <div><span className="text-slate-600">Nama Guru:</span> <strong>{profile.namaGuru || '-'}</strong></div>
           <div><span className="text-slate-600">Asesmen:</span> {dataset.title}</div>
-          <div><span className="text-slate-600">NIP / NUPTK:</span> <span className="font-mono">{profile.nipGuru || '-'}</span></div>
+          <div><span className="text-slate-600">NIP:</span> <span className="font-mono">{profile.nipGuru || '-'}</span></div>
           <div><span className="text-slate-600">Kelas / KKTP:</span> {dataset.kelas} / {dataset.kktp} · Rata-rata {summary.classAvg}</div>
         </div>
         <h3 className="text-sm font-bold mb-1">A. Kualitas Butir Soal</h3>

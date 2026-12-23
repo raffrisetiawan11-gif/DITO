@@ -6,9 +6,6 @@ import {
   AlertCircle,
   PenLine,
   CalendarDays,
-  FileSpreadsheet,
-  Layers,
-  Copy,
   Check,
   Plus,
   Trash2,
@@ -33,7 +30,6 @@ import { ProfilLulusanDropdown } from './ProfilLulusanDropdown';
 import { MateriFieldWithPicker, TpFieldWithPicker } from './SavedSourcePicker';
 import { normalizeKelas } from '../utils/docPickers';
 import { InlinePromptPanel } from './InlinePromptPanel';
-import { LkpdGeneratorView } from './LkpdGeneratorView';
 import { buildModulPrompt } from '../utils/promptBuilder';
 
 const GENRE_OPTIONS = [
@@ -221,6 +217,7 @@ interface ModulAjarViewProps {
   documents: SavedDocument[];
   initialDoc?: SavedDocument | null;
   onSaveDocument: (doc: SavedDocument) => void;
+  onOpenLkpd?: () => void;
 }
 
 export function ModulAjarView({
@@ -228,6 +225,7 @@ export function ModulAjarView({
   documents,
   initialDoc,
   onSaveDocument,
+  onOpenLkpd,
 }: ModulAjarViewProps) {
   const [kelas, setKelas] = useState('8');
   const [semester, setSemester] = useState('Ganjil');
@@ -251,7 +249,6 @@ export function ModulAjarView({
     'Komunikasi',
   ]);
 
-  const [activeMainTab, setActiveMainTab] = useState<'modul' | 'lkpd'>('modul');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [data, setData] = useState<ModulData | null>(null);
@@ -260,7 +257,6 @@ export function ModulAjarView({
   const [activeMeetingTab, setActiveMeetingTab] = useState<'all' | number>('all');
   const [showPromptPanel, setShowPromptPanel] = useState(false);
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
-  const [promptCopied, setPromptCopied] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -318,13 +314,8 @@ export function ModulAjarView({
 
   useEffect(() => {
     if (!initialDoc) return;
-    if (initialDoc.category === 'lkpd') {
-      setActiveMainTab('lkpd');
-      return;
-    }
     if (initialDoc.category === 'prompt') {
       const p = initialDoc.data as SavedPromptData | undefined;
-      setActiveMainTab('modul');
       if (p?.promptText) {
         setCustomPrompt(p.promptText);
       }
@@ -332,7 +323,6 @@ export function ModulAjarView({
       return;
     }
     if (initialDoc.category === 'modul') {
-      setActiveMainTab('modul');
       const d = initialDoc.data as ModulData;
       setData(d);
       setDocId(initialDoc.id);
@@ -775,7 +765,7 @@ export function ModulAjarView({
       `Pengayaan: ${data.pengayaan}`,
       '',
       `Mengetahui, Kepala ${profile.namaSekolah || 'Sekolah'}: ${profile.namaKepsek || '-'} (NIP. ${profile.nipKepsek || '-'})`,
-      `${profile.kotaTtd || 'Kota'}, ${profile.tanggalTtd || ''} — Guru Mapel: ${profile.namaGuru || '-'} (NIP/NUPTK. ${profile.nipGuru || '-'})`,
+      `${profile.kotaTtd || 'Kota'}, ${profile.tanggalTtd || ''} — Guru Mapel: ${profile.namaGuru || '-'} (NIP. ${profile.nipGuru || '-'})`,
     ].join('\n');
     await copyPlainText(text);
   };
@@ -823,12 +813,6 @@ export function ModulAjarView({
     profile,
   ]);
 
-  const handleQuickCopyPrompt = async () => {
-    await copyPlainText(customPrompt !== null ? customPrompt : generatedPrompt);
-    setPromptCopied(true);
-    window.setTimeout(() => setPromptCopied(false), 2000);
-  };
-
   const renderedMeetings = data ? getNormalizedPertemuan(data) : [];
   const visibleMeetings =
     activeMeetingTab === 'all'
@@ -837,77 +821,21 @@ export function ModulAjarView({
 
   return (
     <div className="space-y-6">
-      <div className="no-print space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Modul Ajar, Materi &amp; LKPD
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Satu ruang kerja terpadu untuk menyusun Modul Ajar, Materi Ajar &amp; LKPD, melihat/menyalin prompt Gemini, serta mengedit hasil dokumen sebelum dicetak.
-          </p>
-        </div>
-
-        {/* Unified Tab Bar: Modul Ajar | Materi Ajar & LKPD */}
-        <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-slate-200/80 border border-slate-200">
-          <button
-            type="button"
-            onClick={() => setActiveMainTab('modul')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
-              activeMainTab === 'modul'
-                ? 'bg-[#0f1f4b] text-white shadow-xs'
-                : 'text-slate-700 hover:text-slate-950 hover:bg-white/60'
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            Modul Ajar
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveMainTab('lkpd')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
-              activeMainTab === 'lkpd'
-                ? 'bg-[#0f1f4b] text-white shadow-xs'
-                : 'text-slate-700 hover:text-slate-950 hover:bg-white/60'
-            }`}
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            Materi Ajar &amp; LKPD
-            {allLkpdDocs.length > 0 && (
-              <span
-                className={`px-1.5 py-0.5 text-[10px] font-mono rounded-md ${
-                  activeMainTab === 'lkpd'
-                    ? 'bg-white/20 text-amber-200'
-                    : 'bg-white text-slate-600'
-                }`}
-              >
-                {allLkpdDocs.length}
-              </span>
-            )}
-          </button>
-        </div>
+      <div className="no-print">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Modul Ajar
+        </h1>
+        <p className="text-sm text-slate-600 mt-1">
+          Isi pengaturan inti lalu generate Modul Ajar sesuai kerangka terbaru lengkap tanda tangan guru &amp; kepala sekolah, atau gunakan Prompt Gemini untuk unduhan Word/PDF.
+        </p>
       </div>
-
-      {activeMainTab === 'lkpd' && (
-        <LkpdGeneratorView
-          embedded
-          profile={profile}
-          documents={documents}
-          initialDoc={initialDoc?.category === 'lkpd' ? initialDoc : null}
-          onSaveDocument={onSaveDocument}
-        />
-      )}
-
-      {activeMainTab === 'modul' && (
-        <>
 
       {(() => {
         const customPlanCount = meetingPlans.filter(
           (p) => p.fokusMateri.trim() || p.lkpdMode !== 'auto',
         ).length;
         const advancedCount =
-          (materiTerkait.trim() ? 1 : 0) +
           (customPlanCount > 0 ? 1 : 0) +
-          (selectedTps.length > 0 ? 1 : 0) +
           (integrasiSsk ? 1 : 0) +
           (rubrikSkill !== 'Writing' ? 1 : 0) +
           (modelPembelajaran !== 'Problem Based Learning (PBL)' ? 1 : 0);
@@ -969,6 +897,16 @@ export function ModulAjarView({
                 </select>
               </label>
             </div>
+
+            {/* Tujuan Pembelajaran (TP) sebelum Topik / Materi Utama */}
+            <TpFieldWithPicker
+              documents={documents}
+              kelas={kelas}
+              semester={semester}
+              selectedTps={selectedTps}
+              onChangeTps={setSelectedTps}
+              label="Tujuan Pembelajaran (TP) — Opsional"
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
               <div className="lg:col-span-6">
@@ -1032,7 +970,7 @@ export function ModulAjarView({
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                 )}
                 <span className="text-[11px] font-normal text-slate-400 hidden sm:inline">
-                  TP/ATP, Materi &amp; LKPD per pertemuan, Model, Rubrik, 8 Dimensi Profil, SSK
+                  LKPD per pertemuan, Model, Rubrik, 8 Dimensi Profil, SSK
                 </span>
               </button>
 
@@ -1063,31 +1001,6 @@ export function ModulAjarView({
                       </select>
                     </label>
                   </div>
-
-                  {/* TP Picker */}
-                  <TpFieldWithPicker
-                    documents={documents}
-                    kelas={kelas}
-                    semester={semester}
-                    selectedTps={selectedTps}
-                    onChangeTps={setSelectedTps}
-                    label="Tujuan Pembelajaran / ATP Acuan (Opsional)"
-                  />
-
-                  {/* Broader Related Materials */}
-                  <label className="block">
-                    <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                      Materi Pertemuan Terkait (Opsional — AI akan memperkaya)
-                    </span>
-                    <textarea
-                      rows={2}
-                      value={materiTerkait}
-                      onChange={(e) => setMateriTerkait(e.target.value)}
-                      placeholder="Contoh: Kosakata wisata lokal, Simple Past Tense, time connectives, analisis vlog perjalanan, poster digital."
-                      className="mt-1.5 w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                    />
-                  </label>
 
                   {/* Per-Meeting Focus & LKPD Selector */}
                   <div className="rounded-xl border border-indigo-100 bg-slate-50/70 p-3.5 space-y-3">
@@ -1154,13 +1067,19 @@ export function ModulAjarView({
                                 classLkpdDocs.length === 0 ? (
                                   <p className="text-[11px] text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded-md px-2.5 py-2">
                                     Belum ada LKPD Kelas {kelas}.{' '}
-                                    <button
-                                      type="button"
-                                      onClick={() => setActiveMainTab('lkpd')}
-                                      className="font-semibold text-[#0f1f4b] underline cursor-pointer"
-                                    >
-                                      Buat LKPD
-                                    </button>
+                                    {onOpenLkpd ? (
+                                      <button
+                                        type="button"
+                                        onClick={onOpenLkpd}
+                                        className="font-semibold text-[#0f1f4b] underline cursor-pointer"
+                                      >
+                                        Buat di menu Soal &amp; LKPD
+                                      </button>
+                                    ) : (
+                                      <span className="font-medium text-slate-700">
+                                        Buat terlebih dahulu di menu Soal &amp; LKPD.
+                                      </span>
+                                    )}
                                   </p>
                                 ) : (
                                   <select
@@ -1269,18 +1188,6 @@ export function ModulAjarView({
                 >
                   <FileCode2 className="w-3.5 h-3.5" />
                   {showPromptPanel ? 'Tutup Prompt' : 'Lihat Prompt'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleQuickCopyPrompt}
-                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                    promptCopied
-                      ? 'border-emerald-500 bg-emerald-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-800'
-                  }`}
-                >
-                  {promptCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {promptCopied ? 'Tersalin!' : 'Salin Prompt'}
                 </button>
               </div>
 
@@ -2737,8 +2644,6 @@ export function ModulAjarView({
           <SignatureBlock profile={profile} />
         </div>
         </div>
-      )}
-        </>
       )}
     </div>
   );

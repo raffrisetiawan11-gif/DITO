@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useDocumentAutoSave } from '../utils/useAutoSave';
-import { Loader2, Sparkles, AlertCircle, PenLine, Plus, Trash2, Copy } from 'lucide-react';
+import { Loader2, Sparkles, AlertCircle, PenLine, Plus, Trash2, FileCode2, ClipboardList, FileSpreadsheet, Printer } from 'lucide-react';
 import type { KisiKisiRow, SavedDocument, SchoolProfile, SoalData, SoalItem } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
 import { DocActionBar } from './DocActionBar';
 import { copyPlainText, exportHtmlToWord, exportRowsToCsv, printElementDocument } from '../utils/exporters';
 import { MateriFieldWithPicker, TpFieldWithPicker } from './SavedSourcePicker';
 import { QuickPromptModal } from './QuickPromptModal';
+import { LkpdGeneratorView } from './LkpdGeneratorView';
 import { buildSoalPrompt } from '../utils/promptBuilder';
 
 const TIPE_SOAL_LIST = [
@@ -21,17 +22,20 @@ interface SoalGeneratorViewProps {
   profile: SchoolProfile;
   documents: SavedDocument[];
   initialDoc?: SavedDocument | null;
+  initialMainTab?: 'soal' | 'lkpd';
   onSaveDocument: (doc: SavedDocument) => void;
 }
 
-type SoalTab = 'semua' | 'kisi' | 'naskah' | 'kunci';
+type SoalTab = 'semua' | 'siswa' | 'kisi' | 'naskah' | 'kunci';
 
 export function SoalGeneratorView({
   profile,
   documents,
   initialDoc,
+  initialMainTab,
   onSaveDocument,
 }: SoalGeneratorViewProps) {
+  const [activeMainTab, setActiveMainTab] = useState<'soal' | 'lkpd'>(initialMainTab || 'soal');
   const [jenisAsesmen, setJenisAsesmen] = useState('Sumatif Tengah Semester (STS)');
   const [kelas, setKelas] = useState('8');
   const [semester, setSemester] = useState('Ganjil');
@@ -47,11 +51,21 @@ export function SoalGeneratorView({
   const [error, setError] = useState('');
   const [data, setData] = useState<SoalData | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<SoalTab>('semua');
+  const [activeTab, setActiveTab] = useState<SoalTab>('siswa');
   const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
-    if (initialDoc && initialDoc.category === 'soal') {
+    if (initialMainTab) setActiveMainTab(initialMainTab);
+  }, [initialMainTab]);
+
+  useEffect(() => {
+    if (!initialDoc) return;
+    if (initialDoc.category === 'lkpd') {
+      setActiveMainTab('lkpd');
+      return;
+    }
+    if (initialDoc.category === 'soal') {
+      setActiveMainTab('soal');
       const d = initialDoc.data as SoalData;
       setData(d);
       setDocId(initialDoc.id);
@@ -101,7 +115,7 @@ export function SoalGeneratorView({
       const newId = `soal_${Date.now()}`;
       setData(generated);
       setDocId(newId);
-      setActiveTab('semua');
+      setActiveTab('siswa');
       onSaveDocument({
         id: newId,
         category: 'soal',
@@ -258,6 +272,59 @@ export function SoalGeneratorView({
     800,
   );
 
+  const buildStudentWordBody = (d: SoalData) => `
+    <h2 style="text-align:center;margin-bottom:2px;">${d.judul.toUpperCase()}</h2>
+    <p style="text-align:center;margin-top:0;font-size:10pt;">${d.jenisAsesmen} &middot; Mata Pelajaran: Bahasa Inggris &middot; Kelas ${d.kelas} / Semester ${d.semester} &middot; Waktu: ${d.waktuPengerjaan}</p>
+    <table style="margin-top:10px;margin-bottom:14px;font-size:10pt;">
+      <tbody>
+        <tr>
+          <td style="width:45%;padding:6px 8px;"><strong>Nama Lengkap:</strong> .................................</td>
+          <td style="width:28%;padding:6px 8px;"><strong>Kelas / Absen:</strong> ${d.kelas} / .......</td>
+          <td style="width:27%;padding:6px 8px;"><strong>Hari / Tgl:</strong> ................</td>
+        </tr>
+        <tr>
+          <td colspan="2" style="padding:6px 8px;"><strong>No. Peserta:</strong> .......................................</td>
+          <td style="padding:6px 8px;"><strong>Nilai:</strong> ................</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>Petunjuk Pengerjaan:</strong></p>
+    <ol>${d.petunjukUmum.map((p) => `<li>${p}</li>`).join('')}</ol>
+    <hr style="border:none;border-top:1px solid #94a3b8;margin:10px 0 14px;" />
+    ${d.soal
+      .map(
+        (s) => `<div style="margin-bottom:12px;page-break-inside:avoid;">
+          ${s.stimulus ? `<p style="background:#f8fafc;border:1px solid #cbd5e1;padding:6px 8px;white-space:pre-line;">${s.stimulus}</p>` : ''}
+          <p style="margin-bottom:4px;"><strong>${s.no}.</strong> ${s.pertanyaan}</p>
+          ${
+            s.opsi.length > 0
+              ? `<ul style="list-style:none;padding-left:18px;margin-top:2px;">${s.opsi.map((o) => `<li>${o}</li>`).join('')}</ul>`
+              : `<div style="margin-top:10px;border-bottom:1px dotted #94a3b8;height:18px;"></div><div style="margin-top:8px;border-bottom:1px dotted #94a3b8;height:18px;"></div>`
+          }
+        </div>`,
+      )
+      .join('')}
+  `;
+
+  const buildKisiWordBody = (d: SoalData) => `
+    <h2 style="text-align:center;margin-bottom:2px;">KISI-KISI SOAL — ${d.judul.toUpperCase()}</h2>
+    <p style="text-align:center;margin-top:0;font-size:10pt;">${d.jenisAsesmen} &middot; Kelas ${d.kelas} / Semester ${d.semester} &middot; Waktu: ${d.waktuPengerjaan}</p>
+    <table>
+      <thead><tr><th>No</th><th>Tujuan Pembelajaran</th><th>Materi</th><th>Indikator Soal</th><th>Level</th><th>Bentuk</th><th>No. Soal</th></tr></thead>
+      <tbody>${d.kisiKisi.map((k) => `<tr><td>${k.no}</td><td>${k.tujuanPembelajaran}</td><td>${k.materi}</td><td>${k.indikatorSoal}</td><td>${k.levelKognitif}</td><td>${k.bentukSoal}</td><td>${k.noSoal}</td></tr>`).join('')}</tbody>
+    </table>
+  `;
+
+  const buildKunciWordBody = (d: SoalData) => `
+    <h2 style="text-align:center;margin-bottom:2px;">KUNCI JAWABAN &amp; PEDOMAN PENSKORAN</h2>
+    <p style="text-align:center;margin-top:0;font-size:10pt;">${d.judul} &middot; Kelas ${d.kelas} / Semester ${d.semester}</p>
+    <table>
+      <thead><tr><th>No</th><th>Tipe</th><th>Kunci Jawaban</th><th>Skor</th><th>Pembahasan</th></tr></thead>
+      <tbody>${d.soal.map((s) => `<tr><td>${s.no}</td><td>${s.tipe}</td><td><strong>${s.kunci}</strong></td><td>${s.skor}</td><td>${s.pembahasan}</td></tr>`).join('')}</tbody>
+    </table>
+    <p><strong>Pedoman Penskoran:</strong> ${d.pedomanPenskoran}</p>
+  `;
+
   const buildWordBody = (d: SoalData) => `
     <h2 style="text-align:center;margin-bottom:2px;">${d.judul.toUpperCase()}</h2>
     <p style="text-align:center;margin-top:0;font-size:10pt;">${d.jenisAsesmen} &middot; Kelas ${d.kelas} / Semester ${d.semester} &middot; Waktu: ${d.waktuPengerjaan}</p>
@@ -322,21 +389,75 @@ export function SoalGeneratorView({
     );
   };
 
+  const isStudentMode = activeTab === 'siswa';
   const showKisi = activeTab === 'semua' || activeTab === 'kisi';
-  const showNaskah = activeTab === 'semua' || activeTab === 'naskah';
+  const showNaskah = activeTab === 'semua' || activeTab === 'naskah' || activeTab === 'siswa';
   const showKunci = activeTab === 'semua' || activeTab === 'kunci';
+  const lkpdCount = documents.filter((d) => d.category === 'lkpd').length;
 
   return (
     <div className="space-y-6">
-      <div className="no-print">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-          Pembuatan Soal, Kisi-Kisi &amp; Pedoman Penskoran
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Pilih materi dan Tujuan Pembelajaran (TP) dari hasil generator AI tersimpan atau tulis manual sendiri, lalu buat dengan AI atau susun langsung secara fleksibel.
-        </p>
+      <div className="no-print space-y-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Pembuatan Soal, Kisi-Kisi &amp; LKPD
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Buat paket Soal &amp; Kisi-Kisi serta Materi &amp; LKPD lengkap dengan versi lembar siswa yang siap langsung dicetak dan dibagikan ke siswa.
+          </p>
+        </div>
+
+        <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-slate-200/80 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('soal')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+              activeMainTab === 'soal'
+                ? 'bg-[#0f1f4b] text-white shadow-xs'
+                : 'text-slate-700 hover:text-slate-950 hover:bg-white/60'
+            }`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            Soal &amp; Kisi-Kisi
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('lkpd')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+              activeMainTab === 'lkpd'
+                ? 'bg-[#0f1f4b] text-white shadow-xs'
+                : 'text-slate-700 hover:text-slate-950 hover:bg-white/60'
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Materi &amp; LKPD
+            {lkpdCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 text-[10px] font-mono rounded-md ${
+                  activeMainTab === 'lkpd'
+                    ? 'bg-white/20 text-amber-200'
+                    : 'bg-white text-slate-600'
+                }`}
+              >
+                {lkpdCount}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
+      {activeMainTab === 'lkpd' && (
+        <LkpdGeneratorView
+          embedded
+          profile={profile}
+          documents={documents}
+          initialDoc={initialDoc?.category === 'lkpd' ? initialDoc : null}
+          onSaveDocument={onSaveDocument}
+        />
+      )}
+
+      {activeMainTab === 'soal' && (
+        <>
       <form
         onSubmit={handleGenerate}
         className="no-print bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5"
@@ -452,8 +573,8 @@ export function SoalGeneratorView({
               onClick={() => setShowPromptModal(true)}
               className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Copy className="w-4 h-4" />
-              Salin Prompt
+              <FileCode2 className="w-4 h-4" />
+              Lihat Prompt
             </button>
             <button
               type="button"
@@ -487,10 +608,10 @@ export function SoalGeneratorView({
           <div className="no-print flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
               {[
-                { id: 'semua', label: 'Paket Lengkap' },
+                { id: 'siswa', label: 'Lembar Soal Siswa' },
                 { id: 'kisi', label: 'Kisi-Kisi' },
-                { id: 'naskah', label: 'Naskah Soal' },
                 { id: 'kunci', label: 'Kunci & Skor' },
+                { id: 'naskah', label: 'Naskah Guru' },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -498,7 +619,9 @@ export function SoalGeneratorView({
                   onClick={() => setActiveTab(tab.id as SoalTab)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === tab.id
-                      ? 'bg-white text-slate-900 shadow-xs'
+                      ? tab.id === 'siswa'
+                        ? 'bg-emerald-600 text-white shadow-xs font-semibold'
+                        : 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -506,15 +629,34 @@ export function SoalGeneratorView({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={handleAddQuestionRow}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50/60 text-[#0f1f4b] hover:bg-indigo-100 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Tambah Soal Manual
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('siswa');
+                  window.setTimeout(() => printElementDocument(false), 80);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Cetak Lembar Siswa
+              </button>
+              <button
+                type="button"
+                onClick={handleAddQuestionRow}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-indigo-200 bg-indigo-50/60 text-[#0f1f4b] hover:bg-indigo-100 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Tambah Soal Manual
+              </button>
+            </div>
           </div>
+
+          {isStudentMode && (
+            <div className="no-print rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-900">
+              <strong>Mode Lembar Soal Siswa:</strong> Kisi-kisi, kunci jawaban, pembahasan, dan label skor disembunyikan. Lembar ini siap langsung dicetak atau diunduh Word dan dibagikan ke siswa.
+            </div>
+          )}
 
           <div className="a4-sheet p-5 sm:p-10 print-container">
             <DocActionBar
@@ -522,9 +664,18 @@ export function SoalGeneratorView({
               savedLabel={savedMsg || undefined}
               onCopy={handleCopy}
               onPrint={() => printElementDocument(false)}
-              onExportWord={() =>
-                exportHtmlToWord(`Paket_Soal_${data.kelas}_${data.jenisAsesmen.replace(/\s+/g, '_')}`, buildWordBody(data), profile)
-              }
+              onExportWord={() => {
+                const slug = data.jenisAsesmen.replace(/\s+/g, '_');
+                if (activeTab === 'siswa') {
+                  exportHtmlToWord(`Lembar_Soal_Siswa_${data.kelas}_${slug}`, buildStudentWordBody(data), profile);
+                } else if (activeTab === 'kisi') {
+                  exportHtmlToWord(`Kisi_Kisi_Soal_${data.kelas}_${slug}`, buildKisiWordBody(data), profile);
+                } else if (activeTab === 'kunci') {
+                  exportHtmlToWord(`Kunci_Jawaban_Skor_${data.kelas}_${slug}`, buildKunciWordBody(data), profile);
+                } else {
+                  exportHtmlToWord(`Paket_Soal_${data.kelas}_${slug}`, buildWordBody(data), profile);
+                }
+              }}
               onExportCsv={handleExportCsv}
               csvLabel="Export Kisi-Kisi (.csv)"
             />
@@ -540,32 +691,63 @@ export function SoalGeneratorView({
               >
                 {data.judul}
               </h2>
-              <div className="mt-3 border-t border-b border-slate-300 py-2 px-1 font-sans text-xs text-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1">
-                <div className="flex gap-2">
-                  <span className="w-28 shrink-0 text-slate-600">Nama Guru</span>
-                  <span className="font-semibold text-slate-950">: {profile.namaGuru || '-'}</span>
+              {isStudentMode ? (
+                <>
+                  <p className="text-center font-sans text-xs text-slate-700 mt-1">
+                    {data.jenisAsesmen} · Mata Pelajaran: Bahasa Inggris · Kelas {data.kelas} / Semester {data.semester} · Waktu: {data.waktuPengerjaan}
+                  </p>
+                  <table className="w-full border-collapse border border-slate-500 font-sans text-xs text-slate-900 mt-3">
+                    <tbody>
+                      <tr>
+                        <td className="border border-slate-500 px-3 py-2 w-[45%]">
+                          <strong>Nama Lengkap:</strong> .......................................
+                        </td>
+                        <td className="border border-slate-500 px-3 py-2 w-[28%]">
+                          <strong>Kelas / Absen:</strong> {data.kelas} / .......
+                        </td>
+                        <td className="border border-slate-500 px-3 py-2 w-[27%]">
+                          <strong>Hari / Tgl:</strong> ...................
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={2} className="border border-slate-500 px-3 py-2">
+                          <strong>No. Peserta:</strong> ................................................
+                        </td>
+                        <td className="border border-slate-500 px-3 py-2">
+                          <strong>Nilai:</strong> ...................
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </>
+              ) : (
+                <div className="mt-3 border-t border-b border-slate-300 py-2 px-1 font-sans text-xs text-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1">
+                  <div className="flex gap-2">
+                    <span className="w-28 shrink-0 text-slate-600">Nama Guru</span>
+                    <span className="font-semibold text-slate-950">: {profile.namaGuru || '-'}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-28 shrink-0 text-slate-600">Jenis Asesmen</span>
+                    <span>: {data.jenisAsesmen}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-28 shrink-0 text-slate-600">NIP</span>
+                    <span className="font-mono tabular-nums">: {profile.nipGuru || '-'}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-28 shrink-0 text-slate-600">Kelas / Semester</span>
+                    <span>: Kelas {data.kelas} / {data.semester}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-28 shrink-0 text-slate-600">Mata Pelajaran</span>
+                    <span>: Bahasa Inggris</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="w-28 shrink-0 text-slate-600">Waktu / TA</span>
+                    <span className="font-mono tabular-nums">: {data.waktuPengerjaan} · {profile.tahunAjaran}</span>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <span className="w-28 shrink-0 text-slate-600">Jenis Asesmen</span>
-                  <span>: {data.jenisAsesmen}</span>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-28 shrink-0 text-slate-600">NIP / NUPTK</span>
-                  <span className="font-mono tabular-nums">: {profile.nipGuru || '-'}</span>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-28 shrink-0 text-slate-600">Kelas / Semester</span>
-                  <span>: Kelas {data.kelas} / {data.semester}</span>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-28 shrink-0 text-slate-600">Mata Pelajaran</span>
-                  <span>: Bahasa Inggris</span>
-                </div>
-                <div className="flex gap-2">
-                  <span className="w-28 shrink-0 text-slate-600">Waktu / TA</span>
-                  <span className="font-mono tabular-nums">: {data.waktuPengerjaan} · {profile.tahunAjaran}</span>
-                </div>
-              </div>
+              )}
             </div>
 
             <div className="space-y-8 text-[12.5px] leading-relaxed">
@@ -640,9 +822,11 @@ export function SoalGeneratorView({
               {/* Naskah Soal */}
               {showNaskah && (
                 <section className={activeTab === 'semua' ? 'print-page-break' : ''}>
-                  <h3 className="text-sm font-bold text-slate-900 font-sans mb-2">B. Naskah Soal</h3>
+                  {!isStudentMode && (
+                    <h3 className="text-sm font-bold text-slate-900 font-sans mb-2">B. Naskah Soal</h3>
+                  )}
                   <div className="border border-slate-300 rounded p-3 mb-4 text-xs bg-slate-50/70">
-                    <div className="font-semibold font-sans mb-1">Petunjuk Umum:</div>
+                    <div className="font-semibold font-sans mb-1">Petunjuk Pengerjaan:</div>
                     <ol className="list-decimal pl-5 space-y-0.5">
                       {data.petunjukUmum.map((p, i) => (
                         <li key={i}>{p}</li>
@@ -682,19 +866,21 @@ export function SoalGeneratorView({
                             >
                               {s.pertanyaan}
                             </p>
-                            <div className="no-print flex flex-wrap items-center gap-3 text-[11px] font-sans text-slate-500 mt-0.5">
-                              <span>{s.tipe} · {s.levelKognitif} · Skor {s.skor}</span>
-                              {data.soal.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteQuestion(idx)}
-                                  className="inline-flex items-center gap-1 text-red-600 hover:underline cursor-pointer"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  Hapus
-                                </button>
-                              )}
-                            </div>
+                            {!isStudentMode && (
+                              <div className="no-print flex flex-wrap items-center gap-3 text-[11px] font-sans text-slate-500 mt-0.5">
+                                <span>{s.tipe} · {s.levelKognitif} · Skor {s.skor}</span>
+                                {data.soal.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteQuestion(idx)}
+                                    className="inline-flex items-center gap-1 text-red-600 hover:underline cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    Hapus
+                                  </button>
+                                )}
+                              </div>
+                            )}
                             {s.opsi.length > 0 && (
                               <ul className="mt-1.5 space-y-1 pl-1">
                                 {s.opsi.map((opt, oIdx) => (
@@ -804,7 +990,7 @@ export function SoalGeneratorView({
               )}
             </div>
 
-            <SignatureBlock profile={profile} />
+            {!isStudentMode && <SignatureBlock profile={profile} />}
           </div>
         </div>
       )}
@@ -847,6 +1033,8 @@ export function SoalGeneratorView({
           });
         }}
       />
+        </>
+      )}
     </div>
   );
 }

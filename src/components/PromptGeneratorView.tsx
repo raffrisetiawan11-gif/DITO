@@ -768,18 +768,6 @@ export function PromptGeneratorView({
                   <FileDown className="w-4 h-4" />
                   Unduh PDF
                 </button>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                    copied
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-800 text-white hover:bg-slate-900'
-                  }`}
-                >
-                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-amber-300" />}
-                  {copied ? 'Tersalin!' : 'Salin Prompt'}
-                </button>
                 <a
                   href={GEMINI_APP_URL}
                   target="_blank"

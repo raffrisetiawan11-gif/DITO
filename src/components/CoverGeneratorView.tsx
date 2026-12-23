@@ -25,9 +25,16 @@ interface CoverGeneratorViewProps {
   config: CoverConfig;
   onChange: (next: CoverConfig) => void;
   onForceSave?: () => void;
+  embedded?: boolean;
 }
 
-export function CoverGeneratorView({ profile, config, onChange, onForceSave }: CoverGeneratorViewProps) {
+export function CoverGeneratorView({
+  profile,
+  config,
+  onChange,
+  onForceSave,
+  embedded = false,
+}: CoverGeneratorViewProps) {
   const [savedNotice, setSavedNotice] = useState(false);
 
   const update = <K extends keyof CoverConfig>(key: K, value: CoverConfig[K]) => {
@@ -72,14 +79,25 @@ export function CoverGeneratorView({ profile, config, onChange, onForceSave }: C
   return (
     <div className="space-y-6">
       <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Generator Cover Perangkat Ajar (A4)
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Desain sampul otomatis menarik logo, nama sekolah, nama guru, NIP, dan tahun ajaran dari Profil Sekolah.
-          </p>
-        </div>
+        {embedded ? (
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Cover Perangkat Ajar (A4)
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Desain sampul otomatis menarik logo, nama sekolah, nama guru, NIP, dan tahun ajaran dari Profil Sekolah.
+            </p>
+          </div>
+        ) : (
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Generator Cover Perangkat Ajar (A4)
+            </h1>
+            <p className="text-sm text-slate-600 mt-1">
+              Desain sampul otomatis menarik logo, nama sekolah, nama guru, NIP, dan tahun ajaran dari Profil Sekolah.
+            </p>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {onForceSave && (
             <button
@@ -297,7 +315,7 @@ export function CoverGeneratorView({ profile, config, onChange, onForceSave }: C
                     {profile.namaGuru || 'Nama Guru'}
                   </div>
                   <div className="text-xs font-mono tabular-nums text-slate-600 mt-0.5">
-                    NIP/NUPTK. {profile.nipGuru || '-'}
+                    NIP. {profile.nipGuru || '-'}
                   </div>
                 </div>
 
@@ -372,7 +390,7 @@ export function CoverGeneratorView({ profile, config, onChange, onForceSave }: C
                       {profile.namaGuru}
                     </div>
                     <div className="text-xs font-mono tabular-nums text-slate-600">
-                      NIP/NUPTK. {profile.nipGuru || '-'}
+                      NIP. {profile.nipGuru || '-'}
                     </div>
                   </div>
                   <div className="text-right">
@@ -438,7 +456,7 @@ export function CoverGeneratorView({ profile, config, onChange, onForceSave }: C
                           {profile.namaGuru}
                         </div>
                         <div className="text-xs font-mono tabular-nums text-slate-600">
-                          NIP/NUPTK. {profile.nipGuru || '-'}
+                          NIP. {profile.nipGuru || '-'}
                         </div>
                       </div>
                       <div className="w-24 h-[1.5px] bg-[#c59b27] mx-auto" />

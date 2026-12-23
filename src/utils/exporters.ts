@@ -50,7 +50,7 @@ export function buildSignatureHtml(profile: SchoolProfile): string {
             <div>Guru Mata Pelajaran Bahasa Inggris</div>
             <div style="height:60px;"></div>
             <div style="font-weight:bold;text-decoration:underline;">${escapeHtml(profile.namaGuru || '..............................')}</div>
-            <div style="font-size:9.5pt;">NIP/NUPTK. ${escapeHtml(profile.nipGuru || '-')}</div>
+            <div style="font-size:9.5pt;">NIP. ${escapeHtml(profile.nipGuru || '-')}</div>
           </td>
         </tr>
       </table>
@@ -322,7 +322,7 @@ export function exportPromptToPdf(
     doc.setFont('times', 'normal');
     doc.setFontSize(9);
     doc.text(`NIP. ${profile.nipKepsek || '-'}`, marginX, y);
-    doc.text(`NIP/NUPTK. ${profile.nipGuru || '-'}`, colRight, y);
+    doc.text(`NIP. ${profile.nipGuru || '-'}`, colRight, y);
   }
 
   const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;

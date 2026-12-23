@@ -7,11 +7,11 @@ import {
   Eye,
   EyeOff,
   PenLine,
-  Copy,
   Check,
   Plus,
   Trash2,
   FileCode2,
+  Printer,
 } from 'lucide-react';
 import type { LkpdData, SavedDocument, SchoolProfile } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
@@ -52,7 +52,6 @@ export function LkpdGeneratorView({
   const [savedMsg, setSavedMsg] = useState('');
   const [showPromptPanel, setShowPromptPanel] = useState(false);
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
-  const [promptCopied, setPromptCopied] = useState(false);
   const [editMode, setEditMode] = useState(false);
 
   const generatedPrompt = useMemo(
@@ -68,12 +67,6 @@ export function LkpdGeneratorView({
       }),
     [kelas, semester, topik, bahasa, jenisAktivitas, selectedTps, profile],
   );
-
-  const handleQuickCopyPrompt = async () => {
-    await copyPlainText(customPrompt !== null ? customPrompt : generatedPrompt);
-    setPromptCopied(true);
-    window.setTimeout(() => setPromptCopied(false), 2000);
-  };
 
   useEffect(() => {
     if (initialDoc && initialDoc.category === 'lkpd') {
@@ -323,19 +316,7 @@ export function LkpdGeneratorView({
             }`}
           >
             <FileCode2 className="w-4 h-4" />
-            {showPromptPanel ? 'Tutup Prompt' : 'Tampilkan Prompt'}
-          </button>
-          <button
-            type="button"
-            onClick={handleQuickCopyPrompt}
-            className={`inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-sm font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-              promptCopied
-                ? 'border-emerald-500 bg-emerald-600 text-white'
-                : 'border-violet-300 bg-white text-violet-800 hover:bg-violet-50'
-            }`}
-          >
-            {promptCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {promptCopied ? 'Prompt Tersalin!' : 'Salin Prompt'}
+            {showPromptPanel ? 'Tutup Prompt' : 'Lihat Prompt'}
           </button>
           <button
             type="button"
@@ -397,17 +378,53 @@ export function LkpdGeneratorView({
         <div className="space-y-3">
           <div className="no-print flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 p-1 bg-slate-200/80 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setShowAnswerKey(false)}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    !showAnswerKey
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Lembar Siswa (Siap Print)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAnswerKey(true)}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    showAnswerKey
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Paket Guru (+ Kunci)
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditMode(false);
+                  setShowAnswerKey(false);
+                  window.setTimeout(() => printElementDocument(false), 80);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Cetak Lembar Siswa
+              </button>
               <button
                 type="button"
                 onClick={() => setEditMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
                   editMode
                     ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
                     : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
                 }`}
               >
                 {editMode ? <Check className="w-3.5 h-3.5" /> : <PenLine className="w-3.5 h-3.5" />}
-                {editMode ? 'Selesai Edit (Pratinjau Cetak)' : 'Edit Materi & LKPD Sebelum Cetak'}
+                {editMode ? 'Selesai Edit' : 'Edit LKPD'}
               </button>
               <button
                 type="button"
@@ -415,15 +432,7 @@ export function LkpdGeneratorView({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 {showTranslation ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                {showTranslation ? 'Terjemahan Ditampilkan' : 'Terjemahan Disembunyikan'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAnswerKey((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                {showAnswerKey ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                {showAnswerKey ? 'Kunci Guru Ditampilkan' : 'Sembunyikan Kunci'}
+                {showTranslation ? 'Terjemahan: ON' : 'Terjemahan: OFF'}
               </button>
             </div>
             {editMode && (
@@ -432,6 +441,12 @@ export function LkpdGeneratorView({
               </span>
             )}
           </div>
+
+          {!showAnswerKey && (
+            <div className="no-print rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-900">
+              <strong>Mode Lembar LKPD Siswa:</strong> Kunci jawaban &amp; panduan guru disembunyikan. Lembar kerja ini siap langsung dicetak atau diunduh Word dan dibagikan ke siswa.
+            </div>
+          )}
 
           <div className="a4-sheet p-6 sm:p-10 print-container">
             <DocActionBar
@@ -1007,7 +1022,7 @@ export function LkpdGeneratorView({
               )}
             </div>
 
-            <SignatureBlock profile={profile} />
+            {showAnswerKey && <SignatureBlock profile={profile} />}
           </div>
         </div>
       )}

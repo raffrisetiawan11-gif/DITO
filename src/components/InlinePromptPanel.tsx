@@ -195,18 +195,6 @@ export function InlinePromptPanel({
                 {saved ? 'Tersimpan' : 'Simpan'}
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleCopy}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                copied
-                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                  : 'border-slate-300 bg-white text-[#0f1f4b] hover:bg-slate-50'
-              }`}
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'Tersalin!' : 'Salin Prompt'}
-            </button>
             <a
               href={GEMINI_APP_URL}
               target="_blank"
