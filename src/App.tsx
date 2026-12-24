@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Menu, Building2, CheckCircle2, LogOut, Loader2, Save, CloudCheck, HardDrive } from 'lucide-react';
+import { Menu, Building2, CheckCircle2, LogOut, Loader2, Save, CloudCheck, HardDrive, Users } from 'lucide-react';
 import type {
   AnalysisDataset,
   AppBackupPayload,
@@ -535,7 +535,7 @@ export default function App() {
       account: TeacherAccount,
       role: 'teacher' | 'admin',
       firebaseUid = '',
-      options?: { showWelcomeOverlay?: boolean },
+      options?: { showWelcomeOverlay?: boolean; initialRoute?: NavRoute },
     ) => {
       const seq = ++loadSeqRef.current;
       clearPendingSaveTimer();
@@ -562,7 +562,7 @@ export default function App() {
         setAdminToken('');
       }
       setActiveTeacher(account);
-      setRoute('dashboard');
+      setRoute(options?.initialRoute ?? 'dashboard');
       setShowWelcome(options?.showWelcomeOverlay ?? true);
 
       void (async () => {
@@ -794,12 +794,21 @@ export default function App() {
     loadAccountWorkspace('', teacher, 'teacher', uid);
   };
 
-  const handleCloudAdminLogin = (uid: string, _email: string, displayName: string) => {
+  const handleCloudAdminLogin = (
+    uid: string,
+    _email: string,
+    displayName: string,
+    openMasterData = false,
+  ) => {
     loadAccountWorkspace(
       '',
       { ...ADMIN_ACCOUNT_PROFILE, fullName: displayName || ADMIN_ACCOUNT_PROFILE.fullName },
       'admin',
       uid,
+      {
+        showWelcomeOverlay: !openMasterData,
+        initialRoute: openMasterData ? 'master-data' : 'dashboard',
+      },
     );
   };
 
@@ -989,6 +998,21 @@ export default function App() {
                         : `Tersimpan lokal ${lastSavedTime}`}
                 </span>
               </div>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => handleNavigate('master-data')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                  route === 'master-data'
+                    ? 'bg-[#0f1f4b] border-[#0f1f4b] text-amber-200'
+                    : 'bg-amber-50 border-amber-300 text-[#0f1f4b] hover:bg-amber-100'
+                }`}
+                title="Buka langsung Master Data Guru"
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Master Data Guru</span>
+              </button>
             )}
             <button
               type="button"

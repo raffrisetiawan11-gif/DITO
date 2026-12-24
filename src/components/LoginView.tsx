@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   CloudCheck,
   Eye,
@@ -13,6 +14,7 @@ import {
   User,
   UserCheck,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   MASCOT_IMAGE_URL,
@@ -36,7 +38,12 @@ import { findLinkedTeacherForUser } from '../utils/cloudStore';
 
 interface LoginViewProps {
   onCloudTeacherLogin: (uid: string, teacher: TeacherAccount) => void;
-  onCloudAdminLogin: (uid: string, email: string, displayName: string) => void;
+  onCloudAdminLogin: (
+    uid: string,
+    email: string,
+    displayName: string,
+    openMasterData?: boolean,
+  ) => void;
 }
 
 export function LoginView({
@@ -45,6 +52,7 @@ export function LoginView({
 }: LoginViewProps) {
   const [accountTab, setAccountTab] = useState<'teacher' | 'admin'>('teacher');
   const [teacherMode, setTeacherMode] = useState<'login' | 'register'>('login');
+  const [openMasterDataAfterLogin, setOpenMasterDataAfterLogin] = useState(false);
 
   // Teacher Login Form
   const [identifier, setIdentifier] = useState('');
@@ -219,6 +227,27 @@ export function LoginView({
         user.uid,
         user.email || '',
         user.displayName || 'Administrator DITO',
+        openMasterDataAfterLogin,
+      );
+    } catch (err) {
+      setAdminError(formatFriendlyAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAdminForgotPassword = async () => {
+    setAdminError('');
+    setAdminInfo('');
+    if (!adminEmail.trim()) {
+      setAdminError('Masukkan email Admin Anda terlebih dahulu, lalu klik "Lupa / Atur Password?".');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await sendPasswordResetForIdentifier(adminEmail);
+      setAdminInfo(
+        `Tautan pembuatan/reset password Admin telah dikirim ke ${adminEmail.trim().toLowerCase()}. Periksa kotak masuk atau folder spam email Anda.`,
       );
     } catch (err) {
       setAdminError(formatFriendlyAuthError(err));
@@ -299,6 +328,7 @@ export function LoginView({
                 disabled={submitting}
                 onClick={() => {
                   setAccountTab('teacher');
+                  setOpenMasterDataAfterLogin(false);
                   setNeedsAdminVerification(false);
                   resetMessages();
                 }}
@@ -316,6 +346,7 @@ export function LoginView({
                 disabled={submitting}
                 onClick={() => {
                   setAccountTab('admin');
+                  setOpenMasterDataAfterLogin(false);
                   resetMessages();
                 }}
                 className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-60 ${
@@ -577,6 +608,26 @@ export function LoginView({
                   Setiap akun guru memiliki <strong>ruang simpan pribadi yang terpisah</strong> dan tersinkron otomatis ke Cloud Firestore sehingga arsip tidak pernah tercampur antar guru.
                 </span>
               </div>
+
+              {/* Dedicated direct access button to Master Data Guru */}
+              <div className="pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setAccountTab('admin');
+                    setOpenMasterDataAfterLogin(true);
+                    resetMessages();
+                  }}
+                  className="w-full min-h-[44px] inline-flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[#0f1f4b] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+                    <Users className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span>Akses Langsung Master Data Guru</span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-amber-700 shrink-0" />
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
@@ -611,7 +662,17 @@ export function LoginView({
                 </label>
 
                 <label className="block">
-                  <span className="text-xs font-semibold text-slate-700">Password Admin</span>
+                  <span className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                    <span>Password Admin</span>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleAdminForgotPassword()}
+                      className="font-medium text-[#0f1f4b] hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      Lupa / Atur Password?
+                    </button>
+                  </span>
                   <div className="relative mt-1.5">
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
@@ -641,12 +702,36 @@ export function LoginView({
                 >
                   {submitting ? (
                     <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                  ) : openMasterDataAfterLogin ? (
+                    <Users className="w-4 h-4 text-amber-300" />
                   ) : (
                     <ShieldCheck className="w-4 h-4 text-amber-300" />
                   )}
-                  <span>{submitting ? 'Memverifikasi akun Admin...' : 'Masuk sebagai Admin'}</span>
+                  <span>
+                    {submitting
+                      ? 'Memverifikasi akun Admin...'
+                      : openMasterDataAfterLogin
+                        ? 'Masuk & Buka Master Data Guru'
+                        : 'Masuk sebagai Admin'}
+                  </span>
                 </button>
               </form>
+
+              {openMasterDataAfterLogin && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+                  <span className="inline-flex items-center gap-2">
+                    <Users className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    Setelah verifikasi Admin, langsung membuka <strong>Master Data Guru</strong>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenMasterDataAfterLogin(false)}
+                    className="text-[11px] font-semibold text-amber-800 hover:underline shrink-0 cursor-pointer"
+                  >
+                    Ubah
+                  </button>
+                </div>
+              )}
 
               {needsAdminVerification && (
                 <button
@@ -677,7 +762,7 @@ export function LoginView({
               <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 leading-relaxed">
                 <CloudCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <span>
-                  Hak akses Admin tetap dilindungi verifikasi email/izin khusus di Cloud Firestore sehingga akun guru biasa tidak dapat mengakses data Admin.
+                  Baru beralih dari login Google? Masukkan email Admin lalu klik <strong>Lupa / Atur Password?</strong> untuk menerima tautan pembuatan password. Hak akses Admin tetap dilindungi verifikasi di Cloud Firestore.
                 </span>
               </div>
             </div>

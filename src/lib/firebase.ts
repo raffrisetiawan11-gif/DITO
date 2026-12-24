@@ -10,11 +10,31 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  doc,
+  getDoc,
+  getDocFromServer,
+  initializeFirestore,
+} from 'firebase/firestore';
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyCOTSpHp1YYwZDcBjPixzpVSZKK-tXU_GA',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'dito-f9e46.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'dito-f9e46',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'dito-f9e46.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '991390061219',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:991390061219:web:fbbdeed8712c3ff0d6e516',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-50HT59GG5G',
+};
+
+const configuredDatabaseId = (import.meta.env.VITE_FIREBASE_DATABASE_ID || '').trim();
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firestoreSettings = { experimentalAutoDetectLongPolling: true };
+export const db =
+  configuredDatabaseId && configuredDatabaseId !== '(default)'
+    ? initializeFirestore(app, firestoreSettings, configuredDatabaseId)
+    : initializeFirestore(app, firestoreSettings);
 export const auth = getAuth(app);
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'raffri.setiawan11@guru.smp.belajar.id';
@@ -147,6 +167,16 @@ export function formatFriendlyAuthError(err: unknown): string {
     const host = typeof window !== 'undefined' ? window.location.hostname : 'domain ini';
     return `Domain "${host}" belum diizinkan di Firebase. Buka Firebase Console → Authentication → Settings → Authorized domains lalu tambahkan "${host}".`;
   }
+  if (
+    combined.includes('client is offline') ||
+    combined.includes('failed to get document') ||
+    combined.includes('unavailable')
+  ) {
+    return 'Tidak dapat terhubung ke Cloud Firestore proyek "dito-f9e46". Pastikan Firestore Database "(default)" sudah dibuat di Firebase Console dan koneksi internet Anda aktif.';
+  }
+  if (combined.includes('permission-denied') || combined.includes('missing or insufficient permissions')) {
+    return 'Akses ke Cloud Firestore ditolak. Pastikan isi file firestore.rules sudah ditempel dan di-Publish pada tab Rules di proyek "dito-f9e46".';
+  }
   return raw || 'Gagal memproses login. Silakan coba lagi.';
 }
 
@@ -166,10 +196,10 @@ export function formatFriendlyFirestoreError(err: unknown): string {
     return 'Kuota harian Cloud Firestore habis (akan reset besok pagi). Data tetap tersimpan sementara di perangkat ini.';
   }
   if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
-    return 'Izin akses Cloud Firestore ditolak. Pastikan Anda masuk dengan akun DITO yang aktif dan aturan Firestore sudah diperbarui.';
+    return 'Izin akses Cloud Firestore ditolak. Pastikan isi file firestore.rules sudah di-Publish di proyek "dito-f9e46" dan akun Anda terdaftar.';
   }
   if (lower.includes('unavailable') || lower.includes('client is offline') || lower.includes('failed to get document')) {
-    return 'Koneksi ke Cloud Firestore terputus sementara. Perubahan disimpan di perangkat ini dan akan dicoba ulang otomatis.';
+    return 'Tidak dapat terhubung ke Cloud Firestore proyek "dito-f9e46". Pastikan Firestore Database "(default)" sudah dibuat di Firebase Console.';
   }
   return inner || 'Gagal terhubung ke Cloud Firestore.';
 }
@@ -179,7 +209,9 @@ async function testConnection(): Promise<void> {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.error(
+        'Firestore database "(default)" belum dibuat atau tidak dapat dijangkau pada proyek "dito-f9e46". Buka https://console.firebase.google.com/project/dito-f9e46/firestore lalu klik Create database.',
+      );
     }
   }
 }
