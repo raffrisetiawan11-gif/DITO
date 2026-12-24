@@ -27,7 +27,10 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-50HT59GG5G',
 };
 
-const configuredDatabaseId = (import.meta.env.VITE_FIREBASE_DATABASE_ID || '').trim();
+const configuredDatabaseId = (
+  import.meta.env.VITE_FIREBASE_DATABASE_ID ||
+  'ai-studio-dito-83d84bab-6ad0-4254-ad5f-db9a77dfa975'
+).trim();
 
 const app = initializeApp(firebaseConfig);
 const firestoreSettings = { experimentalAutoDetectLongPolling: true };
@@ -172,10 +175,10 @@ export function formatFriendlyAuthError(err: unknown): string {
     combined.includes('failed to get document') ||
     combined.includes('unavailable')
   ) {
-    return 'Tidak dapat terhubung ke Cloud Firestore proyek "dito-f9e46". Pastikan Firestore Database "(default)" sudah dibuat di Firebase Console dan koneksi internet Anda aktif.';
+    return `Tidak dapat terhubung ke Cloud Firestore "${configuredDatabaseId || '(default)'}" pada proyek "dito-f9e46". Periksa koneksi internet Anda lalu coba lagi.`;
   }
   if (combined.includes('permission-denied') || combined.includes('missing or insufficient permissions')) {
-    return 'Akses ke Cloud Firestore ditolak. Pastikan isi file firestore.rules sudah ditempel dan di-Publish pada tab Rules di proyek "dito-f9e46".';
+    return 'Akses ke Cloud Firestore ditolak. Pastikan isi file firestore.rules sudah ditempel dan di-Publish pada tab Rules database "ai-studio-dito-83d84bab-6ad0-4254-ad5f-db9a77dfa975" di proyek "dito-f9e46".';
   }
   return raw || 'Gagal memproses login. Silakan coba lagi.';
 }
@@ -199,7 +202,7 @@ export function formatFriendlyFirestoreError(err: unknown): string {
     return 'Izin akses Cloud Firestore ditolak. Pastikan isi file firestore.rules sudah di-Publish di proyek "dito-f9e46" dan akun Anda terdaftar.';
   }
   if (lower.includes('unavailable') || lower.includes('client is offline') || lower.includes('failed to get document')) {
-    return 'Tidak dapat terhubung ke Cloud Firestore proyek "dito-f9e46". Pastikan Firestore Database "(default)" sudah dibuat di Firebase Console.';
+    return `Tidak dapat terhubung ke Cloud Firestore "${configuredDatabaseId || '(default)'}" pada proyek "dito-f9e46".`;
   }
   return inner || 'Gagal terhubung ke Cloud Firestore.';
 }
@@ -210,7 +213,7 @@ async function testConnection(): Promise<void> {
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error(
-        'Firestore database "(default)" belum dibuat atau tidak dapat dijangkau pada proyek "dito-f9e46". Buka https://console.firebase.google.com/project/dito-f9e46/firestore lalu klik Create database.',
+        `Firestore database "${configuredDatabaseId || '(default)'}" tidak dapat dijangkau pada proyek "dito-f9e46".`,
       );
     }
   }
