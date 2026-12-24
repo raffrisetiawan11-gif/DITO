@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { getApps, initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
   getAuth,
@@ -252,6 +252,53 @@ export async function registerTeacherWithIdentifierPassword(
     // Non-fatal if displayName update fails
   }
   return cred;
+}
+
+const ADMIN_PROVISIONER_APP_NAME = 'dito-admin-provisioner';
+
+export async function provisionTeacherLoginByAdmin(
+  identifier: string,
+  password: string,
+  fullName: string,
+): Promise<{
+  uid: string;
+  email: string;
+  isSyntheticUsername: boolean;
+  displayIdentifier: string;
+}> {
+  const normalized = normalizeIdentifierToEmail(identifier);
+  if (password.length < 6) {
+    throw new Error('Password guru minimal 6 karakter.');
+  }
+  const cleanName = fullName.trim();
+  if (cleanName.length < 2) {
+    throw new Error('Nama lengkap minimal 2 karakter.');
+  }
+
+  const existing = getApps().find((a) => a.name === ADMIN_PROVISIONER_APP_NAME);
+  const secondaryApp = existing || initializeApp(firebaseConfig, ADMIN_PROVISIONER_APP_NAME);
+  const secondaryAuth = getAuth(secondaryApp);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, normalized.email, password);
+    try {
+      await updateProfile(cred.user, { displayName: cleanName });
+    } catch {
+      // Non-fatal if displayName update fails
+    }
+    return {
+      uid: cred.user.uid,
+      email: normalized.email,
+      isSyntheticUsername: normalized.isSyntheticUsername,
+      displayIdentifier: normalized.displayIdentifier,
+    };
+  } finally {
+    try {
+      await signOut(secondaryAuth);
+    } catch {
+      // Ignore cleanup sign-out failure
+    }
+  }
 }
 
 export async function sendPasswordResetForIdentifier(identifier: string): Promise<void> {

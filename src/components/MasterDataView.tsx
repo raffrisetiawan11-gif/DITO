@@ -18,6 +18,10 @@ import {
   RefreshCw,
   CloudCheck,
   Mail,
+  KeyRound,
+  Eye,
+  EyeOff,
+  User,
 } from 'lucide-react';
 import {
   MASCOT_IMAGE_URL,
@@ -32,7 +36,12 @@ import {
   saveCloudTeacherAdmin,
   subscribeCloudTeachersAdmin,
 } from '../utils/cloudStore';
-import { formatFriendlyFirestoreError } from '../lib/firebase';
+import {
+  formatFriendlyAuthError,
+  formatFriendlyFirestoreError,
+  normalizeIdentifierToEmail,
+  provisionTeacherLoginByAdmin,
+} from '../lib/firebase';
 
 interface MasterDataViewProps {
   activeTeacher: TeacherAccount | null;
@@ -48,6 +57,9 @@ interface TeacherFormState {
   nickname: string;
   school: string;
   googleEmail: string;
+  loginIdentifier: string;
+  loginPassword: string;
+  createLoginAccount: boolean;
   isActive: boolean;
 }
 
@@ -57,6 +69,9 @@ const EMPTY_FORM: TeacherFormState = {
   nickname: '',
   school: '',
   googleEmail: '',
+  loginIdentifier: '',
+  loginPassword: '',
+  createLoginAccount: true,
   isActive: true,
 };
 
@@ -110,6 +125,7 @@ export function MasterDataView({
   const [usernameEditedManually, setUsernameEditedManually] = useState(false);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [showFormPassword, setShowFormPassword] = useState(false);
   const [autoSaveState, setAutoSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [autoSaveMsg, setAutoSaveMsg] = useState('');
   const autoSaveBaselineRef = useRef('');
@@ -174,6 +190,7 @@ export function MasterDataView({
     }
     setEditing(null);
     setForm(EMPTY_FORM);
+    setShowFormPassword(false);
     setUsernameEditedManually(false);
     setFormError('');
     setAutoSaveState('idle');
@@ -188,6 +205,7 @@ export function MasterDataView({
       autoSaveTimerRef.current = null;
     }
     setEditing(teacher);
+    const hasLogin = Boolean(teacher.ownerUid);
     const initialForm: TeacherFormState = {
       id: teacher.id,
       username: teacher.username,
@@ -195,9 +213,13 @@ export function MasterDataView({
       nickname: teacher.nickname || '',
       school: teacher.school,
       googleEmail: teacher.googleEmail || '',
+      loginIdentifier: teacher.googleEmail || teacher.username || '',
+      loginPassword: '',
+      createLoginAccount: !hasLogin,
       isActive: teacher.isActive,
     };
     setForm(initialForm);
+    setShowFormPassword(false);
     autoSaveBaselineRef.current = JSON.stringify({
       username: initialForm.username.trim().toLowerCase(),
       fullName: initialForm.fullName.trim(),
@@ -290,8 +312,8 @@ export function MasterDataView({
   ]);
 
   const handleCopyInvite = async (teacher: TeacherAccount) => {
-    const emailText = teacher.googleEmail ? teacher.googleEmail : teacher.username;
-    const text = `Akun DITO (Digital Teacher Organizer)\nNama: ${teacher.fullName}\nSekolah: ${teacher.school}\nEmail/Username: ${emailText}\nCara Masuk: Buka DITO, pilih "Akun Guru" → "Daftar Akun" (jika belum punya akun) atau "Masuk" menggunakan email/username dan password pribadi Anda.`;
+    const loginId = teacher.googleEmail ? teacher.googleEmail : teacher.username;
+    const text = `Akun DITO (Digital Teacher Organizer)\nNama: ${teacher.fullName}\nSekolah: ${teacher.school}\nUsername/Email Login: ${loginId}\nCara Masuk: Buka DITO → pilih tab "Akun Guru" → klik "Masuk" menggunakan Username/Email di atas beserta password yang diberikan Admin.`;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(teacher.id);
@@ -308,35 +330,80 @@ export function MasterDataView({
       window.clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = null;
     }
-    const cleanEmail = form.googleEmail.trim().toLowerCase();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setFormError('Masukkan email guru yang valid untuk referensi & tautan akun.');
-      return;
-    }
-    if (form.fullName.trim().length < 2) {
+    const cleanFullName = form.fullName.trim();
+    const cleanSchool = form.school.trim();
+    if (cleanFullName.length < 2) {
       setFormError('Nama lengkap minimal 2 karakter.');
       return;
     }
-    if (form.school.trim().length < 2) {
+    if (cleanSchool.length < 2) {
       setFormError('Asal sekolah minimal 2 karakter.');
       return;
     }
+
+    const rawLoginId = (form.loginIdentifier || form.googleEmail || form.username).trim().toLowerCase();
+    const shouldProvisionAuth =
+      (!editing && form.createLoginAccount) ||
+      (Boolean(editing && !editing.ownerUid) && form.createLoginAccount && form.loginPassword.length > 0);
+
+    let normalizedLogin: ReturnType<typeof normalizeIdentifierToEmail> | null = null;
+    if (rawLoginId) {
+      try {
+        normalizedLogin = normalizeIdentifierToEmail(rawLoginId);
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : 'Format username/email tidak valid.');
+        return;
+      }
+    } else if (shouldProvisionAuth) {
+      setFormError('Masukkan Username atau Email login untuk membuat akun guru.');
+      return;
+    }
+
+    if (shouldProvisionAuth && form.loginPassword.length < 6) {
+      setFormError('Password akun guru minimal 6 karakter.');
+      return;
+    }
+
+    const derivedUsername = normalizedLogin
+      ? normalizedLogin.displayIdentifier.split('@')[0].replace(/[^a-z0-9._-]/g, '_').slice(0, 40)
+      : suggestUsername(cleanFullName, cleanSchool, form.googleEmail);
     const rawUsername = form.username.trim().toLowerCase();
     const cleanUsername = /^[a-z0-9._-]{3,40}$/.test(rawUsername)
       ? rawUsername
-      : suggestUsername(form.fullName, form.school, cleanEmail);
+      : derivedUsername;
+    const cleanEmail =
+      normalizedLogin && !normalizedLogin.isSyntheticUsername
+        ? normalizedLogin.email
+        : form.googleEmail.trim().toLowerCase();
 
     setFormSubmitting(true);
     try {
+      let linkedUid: string | undefined = editing?.ownerUid;
+      let provisionedLoginId = '';
+      let provisionedPassword = '';
+
+      if (shouldProvisionAuth && normalizedLogin) {
+        const created = await provisionTeacherLoginByAdmin(
+          normalizedLogin.displayIdentifier,
+          form.loginPassword,
+          cleanFullName,
+        );
+        linkedUid = created.uid;
+        provisionedLoginId = created.displayIdentifier;
+        provisionedPassword = form.loginPassword;
+      }
+
       const saved = await saveCloudTeacherAdmin({
         id: editing?.id,
         username: cleanUsername,
-        fullName: form.fullName.trim(),
+        fullName: cleanFullName,
         nickname: form.nickname.trim(),
-        school: form.school.trim(),
+        school: cleanSchool,
         googleEmail: cleanEmail,
+        ownerUid: linkedUid,
         isActive: form.isActive,
       });
+
       setTeachers((prev) => {
         const exists = prev.some((t) => t.id === saved.id);
         const next = exists
@@ -348,15 +415,33 @@ export function MasterDataView({
         onActiveTeacherUpdated(saved);
       }
       setLastSyncClock(nowClock());
-      flash(
-        'success',
-        editing
-          ? `Data "${saved.fullName}" berhasil diperbarui di Cloud Firestore.`
-          : `Akun guru "${saved.fullName}" berhasil ditambahkan ke Cloud Firestore.`,
-      );
+
+      if (provisionedLoginId && provisionedPassword) {
+        const inviteText = `Akun DITO (Digital Teacher Organizer)\nNama: ${saved.fullName}\nSekolah: ${saved.school}\nUsername/Email Login: ${provisionedLoginId}\nPassword: ${provisionedPassword}\nCara Masuk: Buka DITO → tab Akun Guru → Masuk.`;
+        try {
+          await navigator.clipboard.writeText(inviteText);
+        } catch {
+          // Clipboard may be unavailable
+        }
+        flash(
+          'success',
+          `Akun login "${saved.fullName}" berhasil dibuat (Username/Email: ${provisionedLoginId}). Info login & password sudah disalin otomatis ke clipboard untuk dikirim ke guru.`,
+        );
+      } else {
+        flash(
+          'success',
+          editing
+            ? `Data "${saved.fullName}" berhasil diperbarui di Cloud Firestore.`
+            : `Data guru "${saved.fullName}" berhasil ditambahkan ke Cloud Firestore.`,
+        );
+      }
       setModalOpen(false);
     } catch (err) {
-      setFormError(formatFriendlyFirestoreError(err));
+      const msg =
+        err instanceof Error && (err as { code?: string }).code?.startsWith('auth/')
+          ? formatFriendlyAuthError(err)
+          : formatFriendlyFirestoreError(err);
+      setFormError(msg);
     } finally {
       setFormSubmitting(false);
     }
@@ -614,7 +699,7 @@ export function MasterDataView({
                 <th className="py-3 px-4 w-12">No</th>
                 <th className="py-3 px-4">Nama Lengkap (Sapaan Login)</th>
                 <th className="py-3 px-4">Asal Sekolah</th>
-                <th className="py-3 px-4">Email Terdaftar</th>
+                <th className="py-3 px-4">Username / Email Login</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
@@ -660,16 +745,25 @@ export function MasterDataView({
                       </td>
                       <td className="py-3 px-4 text-slate-700">{teacher.school}</td>
                       <td className="py-3 px-4">
-                        {teacher.googleEmail ? (
+                        <div className="flex flex-col items-start gap-1">
                           <span className="inline-flex items-center gap-1.5 font-mono text-xs px-2 py-1 rounded bg-slate-100 text-[#0f1f4b]">
-                            <Mail className="w-3 h-3 text-slate-500 shrink-0" />
-                            {teacher.googleEmail}
+                            {teacher.googleEmail ? (
+                              <Mail className="w-3 h-3 text-slate-500 shrink-0" />
+                            ) : (
+                              <User className="w-3 h-3 text-slate-500 shrink-0" />
+                            )}
+                            {teacher.googleEmail || teacher.username}
                           </span>
-                        ) : (
-                          <span className="text-[11px] text-amber-700 italic">
-                            Belum diisi (klik Edit)
+                          <span
+                            className={`text-[10px] font-medium ${
+                              teacher.ownerUid ? 'text-emerald-700' : 'text-amber-700'
+                            }`}
+                          >
+                            {teacher.ownerUid
+                              ? 'Akun login aktif'
+                              : 'Belum ada password (klik Edit)'}
                           </span>
-                        )}
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <button
@@ -769,32 +863,125 @@ export function MasterDataView({
             </div>
 
             <form onSubmit={handleSaveTeacher} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
-              <label className="block">
-                <span className="text-xs font-semibold text-slate-700">
-                  Email Guru (Untuk referensi &amp; tautan akun terverifikasi)
-                </span>
-                <input
-                  type="email"
-                  required
-                  maxLength={180}
-                  value={form.googleEmail}
-                  onChange={(e) => {
-                    const nextEmail = e.target.value.toLowerCase();
-                    setForm((prev) => ({
-                      ...prev,
-                      googleEmail: nextEmail,
-                      ...(!editing && !usernameEditedManually
-                        ? { username: suggestUsername(prev.fullName, prev.school, nextEmail) }
-                        : {}),
-                    }));
-                  }}
-                  placeholder="Contoh: guru@smp.sch.id atau nama@gmail.com"
-                  className="mt-1.5 w-full px-3.5 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
-                />
-                <span className="block text-[10px] text-slate-500 mt-1">
-                  Guru masuk menggunakan Email/Username dan password pribadi. Ruang simpan setiap guru terpisah otomatis di Cloud Firestore.
-                </span>
-              </label>
+              {/* Account Login Credentials Section */}
+              <div className="rounded-xl border border-[#0f1f4b]/15 bg-slate-50/80 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f1f4b]">
+                    <KeyRound className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Akun Login Guru (Username / Email &amp; Password)</span>
+                  </div>
+                  {editing?.ownerUid && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      Login Aktif
+                    </span>
+                  )}
+                </div>
+
+                {editing?.ownerUid ? (
+                  <div className="space-y-2 text-xs text-slate-600">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-500">ID Login:</span>
+                      <span className="font-mono font-semibold text-[#0f1f4b]">
+                        {editing.googleEmail || editing.username}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      Password akun ini dikelola aman oleh Firebase Authentication sehingga tidak dapat dilihat ulang. Jika guru lupa password (dan memakai email aktif), guru dapat memakai menu <strong>Lupa password?</strong> di halaman login.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={form.createLoginAccount}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, createLoginAccount: e.target.checked }))
+                        }
+                        className="w-4 h-4 rounded border-slate-300 text-[#0f1f4b] focus:ring-[#0f1f4b]"
+                      />
+                      <span className="text-xs font-medium text-slate-800">
+                        {editing
+                          ? 'Aktifkan akun login (Username/Email & Password) untuk guru ini'
+                          : 'Langsung buatkan Username/Email & Password agar guru bisa login'}
+                      </span>
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-xs font-semibold text-slate-700">
+                          Username atau Email Login
+                        </span>
+                        <input
+                          type="text"
+                          required={form.createLoginAccount}
+                          maxLength={180}
+                          value={form.loginIdentifier}
+                          onChange={(e) => {
+                            const nextVal = e.target.value.toLowerCase();
+                            const isEmail = nextVal.includes('@');
+                            setForm((prev) => ({
+                              ...prev,
+                              loginIdentifier: nextVal,
+                              googleEmail: isEmail ? nextVal : prev.googleEmail,
+                              ...(!editing && !usernameEditedManually && nextVal.trim()
+                                ? {
+                                    username: nextVal
+                                      .split('@')[0]
+                                      .replace(/[^a-z0-9._-]/g, '_')
+                                      .slice(0, 40),
+                                  }
+                                : {}),
+                            }));
+                          }}
+                          placeholder="budi.santoso atau budi@smp.sch.id"
+                          className="mt-1 w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
+                        />
+                        <span className="block text-[10px] text-slate-500 mt-1">
+                          Boleh pakai username saja tanpa email (huruf kecil, angka, titik, _, -).
+                        </span>
+                      </label>
+
+                      {form.createLoginAccount && (
+                        <label className="block">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Password Login (min. 6)
+                          </span>
+                          <div className="relative mt-1">
+                            <input
+                              type={showFormPassword ? 'text' : 'password'}
+                              required={!editing}
+                              minLength={6}
+                              autoComplete="new-password"
+                              value={form.loginPassword}
+                              onChange={(e) =>
+                                setForm((prev) => ({ ...prev, loginPassword: e.target.value }))
+                              }
+                              placeholder="Minimal 6 karakter"
+                              className="w-full pl-3 pr-9 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowFormPassword((prev) => !prev)}
+                              aria-label={showFormPassword ? 'Sembunyikan password' : 'Lihat password'}
+                              className="p-1 text-slate-400 hover:text-slate-700 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                            >
+                              {showFormPassword ? (
+                                <EyeOff className="w-4 h-4" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
+                          <span className="block text-[10px] text-slate-500 mt-1">
+                            Otomatis disalin ke clipboard setelah disimpan agar mudah dikirim ke guru.
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
 
               <label className="block">
                 <span className="text-xs font-semibold text-slate-700">

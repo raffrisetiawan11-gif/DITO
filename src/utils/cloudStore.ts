@@ -263,6 +263,7 @@ export interface CloudTeacherInput {
   nickname?: string;
   school: string;
   googleEmail?: string;
+  ownerUid?: string;
   password?: string;
   isActive: boolean;
 }
@@ -290,6 +291,9 @@ export async function saveCloudTeacherAdmin(input: CloudTeacherInput): Promise<T
         isActive: Boolean(input.isActive),
         updatedAt: serverTimestamp(),
       };
+      if (input.ownerUid && input.ownerUid.trim()) {
+        updates.ownerUid = input.ownerUid.trim().slice(0, 128);
+      }
       if (input.password && input.password.trim()) {
         const { salt, hash } = await hashPasscode(input.password);
         updates.passwordHash = hash;
@@ -304,7 +308,7 @@ export async function saveCloudTeacherAdmin(input: CloudTeacherInput): Promise<T
         nickname: cleanNickname,
         school: cleanSchool,
         googleEmail: cleanEmail,
-        ownerUid: '',
+        ownerUid: (input.ownerUid || '').trim().slice(0, 128),
         isActive: Boolean(input.isActive),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
