@@ -28,7 +28,7 @@
     },
     "TeacherAccount": {
       "title": "TeacherAccount",
-      "description": "Teacher account record managed by Admin in Master Data, with optional Google email linkage for cross-device cloud sync.",
+      "description": "Teacher account record managed by Admin in Master Data, with optional verified email linkage for cross-device cloud sync.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -93,7 +93,7 @@
     },
     "/teachers/{teacherId}": {
       "schema": { "$ref": "#/entities/TeacherAccount" },
-      "description": "Teacher accounts managed by Admin in Master Data, readable by Admin or the linked verified teacher."
+      "description": "Teacher accounts managed by Admin in Master Data, readable by Admin or the linked teacher account (UID match or verified email match)."
     },
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/WorkspaceState" },

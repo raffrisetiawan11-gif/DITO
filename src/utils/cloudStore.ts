@@ -335,6 +335,7 @@ export async function deleteCloudTeacherAdmin(id: string): Promise<void> {
 export async function findLinkedTeacherForUser(
   uid: string,
   email: string,
+  emailVerified = false,
 ): Promise<TeacherAccount | null> {
   const path = 'teachers';
   try {
@@ -345,6 +346,7 @@ export async function findLinkedTeacherForUser(
       const d = byUid.docs[0];
       return mapDocToTeacher(d.id, d.data() as Record<string, unknown>);
     }
+    if (!emailVerified) return null;
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) return null;
     const byEmail = await getDocs(

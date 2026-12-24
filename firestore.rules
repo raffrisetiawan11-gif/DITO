@@ -8,7 +8,11 @@ service cloud.firestore {
 
     // ---- Global Hardened Primitives ----
     function isSignedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function incoming() {
@@ -24,7 +28,7 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return isSignedIn() && request.auth.token.email == 'raffri.setiawan11@guru.smp.belajar.id';
+      return hasVerifiedEmail() && request.auth.token.email == 'raffri.setiawan11@guru.smp.belajar.id';
     }
 
     function isAdmin() {
@@ -166,13 +170,13 @@ service cloud.firestore {
         isAdmin() ||
         (resource != null && (
           existing().ownerUid == request.auth.uid ||
-          (existing().googleEmail is string && existing().googleEmail != '' && existing().googleEmail == request.auth.token.email)
+          (hasVerifiedEmail() && existing().googleEmail is string && existing().googleEmail != '' && existing().googleEmail == request.auth.token.email)
         ))
       );
       allow list: if isSignedIn() && (
         isAdmin() ||
         resource.data.ownerUid == request.auth.uid ||
-        (resource.data.googleEmail is string && resource.data.googleEmail != '' && resource.data.googleEmail == request.auth.token.email)
+        (hasVerifiedEmail() && resource.data.googleEmail is string && resource.data.googleEmail != '' && resource.data.googleEmail == request.auth.token.email)
       );
       allow create: if isValidId(teacherId) && isAdmin()
         && isValidTeacherAccount(incoming())
@@ -189,7 +193,8 @@ service cloud.firestore {
             'username', 'fullName', 'nickname', 'school', 'googleEmail',
             'ownerUid', 'isActive', 'passwordHash', 'passwordSalt', 'updatedAt'
           ])) ||
-          (existing().googleEmail is string && existing().googleEmail != ''
+          (hasVerifiedEmail()
+            && existing().googleEmail is string && existing().googleEmail != ''
             && existing().googleEmail == request.auth.token.email
             && existing().isActive == true
             && (!('ownerUid' in existing()) || existing().ownerUid == '' || existing().ownerUid == request.auth.uid)

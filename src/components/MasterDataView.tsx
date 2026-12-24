@@ -290,8 +290,8 @@ export function MasterDataView({
   ]);
 
   const handleCopyInvite = async (teacher: TeacherAccount) => {
-    const emailText = teacher.googleEmail ? teacher.googleEmail : '(belum diisi — silakan Edit)';
-    const text = `Akun DITO (Digital Teacher Organizer)\nNama: ${teacher.fullName}\nSekolah: ${teacher.school}\nEmail Google Terdaftar: ${emailText}\nCara Masuk: Buka DITO lalu klik "Masuk dengan Google" menggunakan email tersebut.`;
+    const emailText = teacher.googleEmail ? teacher.googleEmail : teacher.username;
+    const text = `Akun DITO (Digital Teacher Organizer)\nNama: ${teacher.fullName}\nSekolah: ${teacher.school}\nEmail/Username: ${emailText}\nCara Masuk: Buka DITO, pilih "Akun Guru" → "Daftar Akun" (jika belum punya akun) atau "Masuk" menggunakan email/username dan password pribadi Anda.`;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(teacher.id);
@@ -310,7 +310,7 @@ export function MasterDataView({
     }
     const cleanEmail = form.googleEmail.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setFormError('Masukkan email Google guru yang valid agar akun dapat terhubung saat login.');
+      setFormError('Masukkan email guru yang valid untuk referensi & tautan akun.');
       return;
     }
     if (form.fullName.trim().length < 2) {
@@ -449,11 +449,11 @@ export function MasterDataView({
                 Master Data Guru (Admin)
               </h1>
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                Login Google · Cloud
+                Email / Password · Cloud
               </span>
             </div>
             <p className="text-sm text-slate-600 mt-1">
-              Daftarkan email Google guru agar otomatis terhubung dengan nama, sekolah, status aktif, serta sapaan teks &amp; suara karakter DITO saat masuk.
+              Kelola daftar guru beserta email/username untuk referensi MGMP. Setiap guru dapat membuat akun &amp; menyimpan perangkat secara terpisah di Cloud Firestore.
             </p>
           </div>
         </div>
@@ -580,7 +580,7 @@ export function MasterDataView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama guru, email Google, atau asal sekolah..."
+              placeholder="Cari nama guru, email, atau asal sekolah..."
               className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
             />
           </div>
@@ -614,7 +614,7 @@ export function MasterDataView({
                 <th className="py-3 px-4 w-12">No</th>
                 <th className="py-3 px-4">Nama Lengkap (Sapaan Login)</th>
                 <th className="py-3 px-4">Asal Sekolah</th>
-                <th className="py-3 px-4">Email Google Terdaftar</th>
+                <th className="py-3 px-4">Email Terdaftar</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
@@ -633,7 +633,7 @@ export function MasterDataView({
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-500">
                     {teachers.length === 0
-                      ? 'Belum ada data guru. Klik "Tambah Guru Baru" untuk mendaftarkan email Google guru.'
+                      ? 'Belum ada data guru. Klik "Tambah Guru Baru" untuk menambahkan data guru.'
                       : 'Tidak ada data guru yang cocok dengan pencarian Anda.'}
                   </td>
                 </tr>
@@ -771,7 +771,7 @@ export function MasterDataView({
             <form onSubmit={handleSaveTeacher} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
               <label className="block">
                 <span className="text-xs font-semibold text-slate-700">
-                  Email Google Guru (Wajib untuk login &amp; sinkron semua perangkat)
+                  Email Guru (Untuk referensi &amp; tautan akun terverifikasi)
                 </span>
                 <input
                   type="email"
@@ -788,11 +788,11 @@ export function MasterDataView({
                         : {}),
                     }));
                   }}
-                  placeholder="Contoh: guru@guru.smp.belajar.id atau nama@gmail.com"
+                  placeholder="Contoh: guru@smp.sch.id atau nama@gmail.com"
                   className="mt-1.5 w-full px-3.5 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0f1f4b]/20 focus:border-[#0f1f4b]"
                 />
                 <span className="block text-[10px] text-slate-500 mt-1">
-                  Saat guru klik &ldquo;Masuk dengan Google&rdquo; memakai email ini, data nama, sekolah, dan status aktif otomatis terhubung.
+                  Guru masuk menggunakan Email/Username dan password pribadi. Ruang simpan setiap guru terpisah otomatis di Cloud Firestore.
                 </span>
               </label>
 

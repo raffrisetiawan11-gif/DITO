@@ -663,12 +663,12 @@ export default function App() {
     [],
   );
 
-  // One-time automatic Google session restore on page load / refresh
+  // One-time automatic session restore on page load / refresh
   useEffect(() => {
     const unsub = subscribeToAuthState((user) => {
       if (authRestoredRef.current) return;
       authRestoredRef.current = true;
-      if (!user || !user.emailVerified) {
+      if (!user) {
         setRestoringSession(false);
         return;
       }
@@ -685,18 +685,25 @@ export default function App() {
             );
             return;
           }
-          const linked = await findLinkedTeacherForUser(user.uid, user.email || '');
+          const linked = await findLinkedTeacherForUser(
+            user.uid,
+            user.email || '',
+            Boolean(user.emailVerified),
+          );
           if (linked && !linked.isActive) {
             await signOutFirebase();
             return;
           }
+          const rawEmail = (user.email || '').toLowerCase();
+          const isSynthetic = rawEmail.endsWith('@guru.dito.app');
+          const cleanUsername = (rawEmail.split('@')[0] || 'guru').replace(/[^a-z0-9._-]/g, '_').slice(0, 40) || 'guru';
           const account: TeacherAccount = linked || {
             id: `user_${user.uid}`,
-            username: (user.email || 'guru').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 40),
-            fullName: user.displayName || user.email || 'Guru Bahasa Inggris',
+            username: cleanUsername,
+            fullName: user.displayName || (isSynthetic ? cleanUsername : rawEmail) || 'Guru Bahasa Inggris',
             nickname: (user.displayName || '').split(' ')[0] || 'Teacher',
             school: 'SMP Bahasa Inggris',
-            googleEmail: (user.email || '').toLowerCase(),
+            googleEmail: isSynthetic ? '' : rawEmail,
             ownerUid: user.uid,
             isActive: true,
           };
