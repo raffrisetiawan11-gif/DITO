@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Sparkles, Plus, Trash2, FileSpreadsheet, Printer, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useDocumentAutoSave } from '../utils/useAutoSave';
+import { parseApiJsonResponse } from '../utils/apiResponse';
 import type { RubricRecord, SavedDocument, SchoolProfile, VocabBankData } from '../types';
 import { DocActionBar } from './DocActionBar';
 import { Letterhead, SignatureBlock } from './Letterhead';
@@ -153,8 +154,10 @@ export function PenunjangView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topik: vocabTopik, kelas: vocabKelas, jumlahKata }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || 'Gagal membuat bank kosakata.');
+      const payload = await parseApiJsonResponse<{ data?: VocabBankData; error?: string }>(
+        res,
+        'Gagal membuat bank kosakata.',
+      );
       const generated = payload.data as VocabBankData;
       const newId = `vocab_${Date.now()}`;
       setVocabData(generated);

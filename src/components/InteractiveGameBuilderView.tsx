@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useForceSaveListener } from '../utils/useAutoSave';
+import { parseApiJsonResponse } from '../utils/apiResponse';
 import {
   Gamepad2,
   Sparkles,
@@ -1534,8 +1535,11 @@ export function InteractiveGameBuilderView({
         }),
       });
 
-      const json = (await res.json()) as { data?: GameData; error?: string };
-      if (!res.ok || !json.data) {
+      const json = await parseApiJsonResponse<{ data?: GameData; error?: string }>(
+        res,
+        'Gagal membuat game dari AI. Silakan coba lagi.',
+      );
+      if (!json.data) {
         throw new Error(json.error || 'Gagal membuat game dari AI. Silakan coba lagi.');
       }
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useDocumentAutoSave } from '../utils/useAutoSave';
+import { parseApiJsonResponse } from '../utils/apiResponse';
 import {
   Loader2,
   Sparkles,
@@ -400,8 +401,10 @@ export function ModulAjarView({
           tujuanPembelajaran: selectedTps,
         }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || 'Gagal menyusun modul ajar.');
+      const payload = await parseApiJsonResponse<{ data?: ModulData; error?: string }>(
+        res,
+        'Gagal menyusun modul ajar.',
+      );
       const generated = payload.data as ModulData;
       const newId = `modul_${Date.now()}`;
       setData(generated);

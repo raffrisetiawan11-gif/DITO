@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { parseApiJsonResponse } from '../utils/apiResponse';
 import {
   Send,
   RotateCcw,
@@ -285,8 +286,11 @@ export function GameMasterChat({
         }),
       });
 
-      const json = (await res.json()) as { data?: GameMasterApiResponse; error?: string };
-      if (!res.ok || !json.data) {
+      const json = await parseApiJsonResponse<{ data?: GameMasterApiResponse; error?: string }>(
+        res,
+        'Gagal menghubungi English Game Master. Silakan coba lagi.',
+      );
+      if (!json.data) {
         throw new Error(json.error || 'Gagal menghubungi English Game Master. Silakan coba lagi.');
       }
 

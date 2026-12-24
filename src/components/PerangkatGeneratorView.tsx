@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDocumentAutoSave } from '../utils/useAutoSave';
+import { parseApiJsonResponse } from '../utils/apiResponse';
 import {
   Loader2,
   Sparkles,
@@ -369,8 +370,10 @@ export function PerangkatGeneratorView({
           catatanSekolah,
         }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || 'Gagal menyusun perangkat ajar.');
+      const payload = await parseApiJsonResponse<{ data?: PerangkatData; error?: string }>(
+        res,
+        'Gagal menyusun perangkat ajar.',
+      );
       const generated = payload.data as PerangkatData;
       const newId = `perangkat_${Date.now()}`;
       setData(generated);
@@ -441,8 +444,10 @@ export function PerangkatGeneratorView({
               },
         ),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || `Gagal menyusun ${SECTION_LABELS[section]}.`);
+      const payload = await parseApiJsonResponse<{ data?: Record<string, unknown>; error?: string }>(
+        res,
+        `Gagal menyusun ${SECTION_LABELS[section]}.`,
+      );
 
       const base = data ? { ...data } : createEmptyPerangkat(kelas, jpPerPekan, pekanEfektif);
       base.kelas = kelas;

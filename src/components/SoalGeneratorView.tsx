@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useDocumentAutoSave } from '../utils/useAutoSave';
+import { parseApiJsonResponse } from '../utils/apiResponse';
 import { Loader2, Sparkles, AlertCircle, PenLine, Plus, Trash2, FileCode2, ClipboardList, FileSpreadsheet, Printer } from 'lucide-react';
 import type { KisiKisiRow, SavedDocument, SchoolProfile, SoalData, SoalItem } from '../types';
 import { Letterhead, SignatureBlock } from './Letterhead';
@@ -109,8 +110,10 @@ export function SoalGeneratorView({
           waktuPengerjaan,
         }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || 'Gagal menyusun soal dan kisi-kisi.');
+      const payload = await parseApiJsonResponse<{ data?: SoalData; error?: string }>(
+        res,
+        'Gagal menyusun soal dan kisi-kisi.',
+      );
       const generated = payload.data as SoalData;
       const newId = `soal_${Date.now()}`;
       setData(generated);

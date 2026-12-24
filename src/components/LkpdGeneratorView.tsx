@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useDocumentAutoSave } from '../utils/useAutoSave';
+import { parseApiJsonResponse } from '../utils/apiResponse';
 import {
   Loader2,
   Sparkles,
@@ -96,8 +97,10 @@ export function LkpdGeneratorView({
           tujuanPembelajaran: selectedTps,
         }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || 'Gagal menyusun LKPD.');
+      const payload = await parseApiJsonResponse<{ data?: LkpdData; error?: string }>(
+        res,
+        'Gagal menyusun LKPD.',
+      );
       const generated = payload.data as LkpdData;
       const newId = `lkpd_${Date.now()}`;
       setData(generated);
